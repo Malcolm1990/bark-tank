@@ -70,10 +70,19 @@ h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
 .wait{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;font-weight:400;background:var(--tan);border-color:var(--line);padding:10px 14px}
 .wait b{display:block}
 .wait .big{font-size:28px}
-.replies{align-self:flex-end;display:grid;gap:6px;width:min(85%,560px)}
-.replies span{font-size:13px;color:var(--dim);text-align:right}
-.replies button{text-align:left;background:#fff;border:2px solid var(--grass);color:var(--grass2);border-radius:16px 16px 4px 16px;padding:8px 14px}
-.replies button:hover{background:var(--grass);color:#fff}
+.backdrop{position:fixed;inset:0;z-index:20;background:rgba(20,35,15,.5)}
+.dialog{position:fixed;z-index:21;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,520px);max-height:90vh;overflow:auto;background:#fff;border-radius:20px;padding:20px;box-shadow:0 14px 40px rgba(0,0,0,.3)}
+.dialog.new{animation:popin .18s ease-out}
+@keyframes popin{from{opacity:0;transform:translate(-50%,-45%) scale(.96)}}
+.dialog .x{position:absolute;top:10px;right:10px;min-height:0;width:40px;height:40px;padding:0;border:0;font-size:18px;color:var(--dim)}
+.dialog .who{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding-right:36px}
+.dialog .who .av{width:48px;height:48px}
+.dialog .who b{display:block;font-size:14px}
+.dialog .who #popq{font-size:18px;font-weight:700}
+.dialog .tbar{height:10px;margin:12px 0 4px}
+.choices{display:grid;gap:8px;margin-top:14px}
+.choices button{text-align:left;background:#fff;border:2px solid var(--grass);color:var(--grass2);border-radius:14px;padding:10px 14px}
+.choices button:hover{background:var(--grass);color:#fff}
 .new{animation:pop .25s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(8px)}}
 main{max-width:1000px;margin:0 auto;padding:12px max(4vw,16px) 40px}
@@ -113,6 +122,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 <section id="stage"><div class="seats" id="seats"></div><div class="fence"></div></section>
 <section id="chat"><div class="chatbox"><div class="chathead" id="chathead"></div><div id="say" aria-live="polite"></div></div></section>
 <main id="panel"></main>
+<div id="popup"></div>
 
 <script>
 {
@@ -690,18 +700,12 @@ function renderSay() {
     const name = `<b style="color:${CHAT_COLORS[ln.talk]}">${ln.who}</b>`;
     const oq = S.phase === 'pitch' && ln.qid ? openById(ln.qid) : null;
     if (oq) {
-      // An open question is a button: tapping it opens the multiple-choice replies right under it.
-      const cur = S.qs[oq.qn];
-      const isOpen = S.replyFor === oq.qid;
-      const replies = isOpen ? `<div class="replies"><span>Reply to ${ln.who} with…</span>${cur.tags.map((tag) => `<button data-a="${tag}" data-q="${oq.qid}">${QS[cur.i].a[tag](S.product)}</button>`).join('')}</div>` : '';
-      return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask" data-q="${oq.qid}" aria-expanded="${isOpen}">${name}${ln.text}<small>${isOpen ? 'Choose a reply below' : 'Tap to reply'} · ${secsLeft(oq)}</small>${timerBar(oq)}</button></div>${replies}`;
+      // An open question is a button: tapping it opens the multiple-choice pop-up.
+      return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask" data-q="${oq.qid}" aria-haspopup="dialog">${name}${ln.text}<small>Tap to reply · ${secsLeft(oq)}</small>${timerBar(oq)}</button></div>`;
     }
     const lq = S.phase === 'pitch' && ln.qid ? lateById(ln.qid) : null;
     if (lq) {
-      const cur = S.qs[lq.qn];
-      const isOpen = S.replyFor === lq.qid;
-      const replies = isOpen ? `<div class="replies"><span>Late reply to ${ln.who}. Every investor will judge it…</span>${cur.tags.map((tag) => `<button data-a="${tag}" data-q="${lq.qid}">${QS[cur.i].a[tag](S.product)}</button>`).join('')}</div>` : '';
-      return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask late" data-q="${lq.qid}" aria-expanded="${isOpen}">${name}${ln.text}<small>${isOpen ? 'Choose a late reply below' : 'Missed · tap to answer late'}</small></button></div>${replies}`;
+      return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask late" data-q="${lq.qid}" aria-haspopup="dialog">${name}${ln.text}<small>Missed · tap to answer late</small></button></div>`;
     }
     return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><div class="bubble">${name}${ln.text}</div></div>`;
   }).join('');
@@ -748,7 +752,7 @@ const PANELS = {
       <h2>${title}</h2>
       <div class="waits">${rows}${lateRows}</div>
       ${allAsked && S.late.length ? '<div class="row"><button class="go" id="offersNow">Hear the offers</button></div>' : ''}
-      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) to reply before its clock runs out. Missed one? You can still answer it late, but every investor will judge that answer. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
+      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) to pick your reply before its clock runs out. Missed one? You can still answer it late, but every investor will judge that answer. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
     </div>`;
   },
   offers() {
@@ -797,12 +801,45 @@ const PANELS = {
   },
 };
 
+// The multiple-choice replies for the question you tapped, as a pop-up over the game.
+// Its countdown reuses the same timer elements as the chat, so tick() keeps it live.
+let shownPopup = null;
+function renderPopup() {
+  const qid = S.phase === 'pitch' ? S.replyFor : null;
+  const oq = qid ? openById(qid) : null;
+  const lq = qid ? lateById(qid) : null;
+  const q = oq || lq;
+  if (!q) { $('#popup').innerHTML = ''; shownPopup = null; return; }
+  const cur = S.qs[q.qn];
+  const inv = invById[q.asker];
+  // Only animate when a different question opens, not on every re-render while it's up.
+  const isNew = shownPopup !== qid;
+  shownPopup = qid;
+  $('#popup').innerHTML = `<div class="backdrop" data-close></div>
+    <div class="dialog${isNew ? ' new' : ''}" role="dialog" aria-modal="true" aria-labelledby="popq">
+      <button class="x" data-close aria-label="Close">✕</button>
+      <div class="who"><span class="av">${avatar(inv.id)}</span>
+        <div><b style="color:${CHAT_COLORS[inv.id]}">${inv.name}</b><span id="popq">${cur.text}</span></div>
+        ${oq ? `<span class="big">${secsLeft(oq)}</span>` : ''}</div>
+      ${oq ? timerBar(oq) : '<p class="hint">You missed this one. Every investor will judge a late answer.</p>'}
+      <div class="choices">${cur.tags.map((tag) => `<button data-a="${tag}" data-q="${q.qid}">${QS[cur.i].a[tag](S.product)}</button>`).join('')}</div>
+    </div>`;
+  if (isNew) $('#popup .choices button')?.focus();
+}
+
+function closePopup() {
+  if (S.replyFor === null) return;
+  S.replyFor = null;
+  render();
+}
+
 function render() {
   renderStats();
   renderSeats();
   renderChatHead();
   renderSay();
   $('#panel').innerHTML = PANELS[S.phase]();
+  renderPopup();
 }
 
 // One delegated listener survives every re-render of the panel.
@@ -810,15 +847,22 @@ $('#say').addEventListener('click', (evt) => {
   const btn = evt.target.closest('button');
   if (!btn) return;
   // Opening the replies isn't a new chat event, so stop the latest bubbles re-animating.
-  if (btn.dataset.a) answer(Number(btn.dataset.q), btn.dataset.a);
-  else if (btn.dataset.q) toggleReplies(Number(btn.dataset.q));
+  if (btn.dataset.q) toggleReplies(Number(btn.dataset.q), true);
 });
+
+$('#popup').addEventListener('click', (evt) => {
+  const el = evt.target.closest('[data-a], [data-close]');
+  if (!el) return;
+  if (el.dataset.a) answer(Number(el.dataset.q), el.dataset.a);
+  else closePopup();
+});
+document.addEventListener('keydown', (evt) => { if (evt.key === 'Escape') closePopup(); });
 
 $('#panel').addEventListener('click', (evt) => {
   const btn = evt.target.closest('button');
   if (!btn) return;
   if (btn.id === 'walk') walkIn();
-  else if (btn.dataset.q) { toggleReplies(Number(btn.dataset.q), true); $('#chat').scrollIntoView({ block: 'nearest' }); }
+  else if (btn.dataset.q) toggleReplies(Number(btn.dataset.q), true);
   else if (btn.dataset.accept) settle(btn.dataset.accept, 'royalty' in btn.dataset);
   else if (btn.dataset.counter) { S.counterFor = btn.dataset.counter; render(); }
   else if (btn.dataset.send) counter(btn.dataset.send, Number($('#ceq').value));
