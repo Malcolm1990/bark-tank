@@ -149,7 +149,7 @@ const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
 const MAX_OPEN = 3;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
-const STATE_VERSION = 22;
+const STATE_VERSION = 23;
 // How much an investor who walked out has to like your later answers before they come back in.
 const COMEBACK_POINTS = 10;
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
@@ -477,6 +477,7 @@ function closeQuestion(qid) {
 }
 
 function answer(qid, tag) {
+  resumeChat();
   if (pleaById(qid)) { answerPlea(qid, tag); return; }
   if (lateById(qid)) { answerLate(qid, tag); return; }
   const oq = closeQuestion(qid);
@@ -882,7 +883,7 @@ const PANELS = {
       <h2>${title}</h2>
       <div class="waits">${rows}${lateRows}</div>
       ${allAsked && S.late.length ? '<div class="row"><button class="go" id="offersNow">Hear the offers</button></div>' : ''}
-      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: choosing it refills that investor's clock and pauses it until you answer. Missed one? You can still answer it late, but every investor will judge that answer. Investors who walked out are still listening: answer to their liking and they'll come back in. You can also tap a walk-out message once to plead with them directly. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
+      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: tapping a message pauses the whole chat until you answer or close it, and the first time you choose a question it refills that investor's clock. Missed one? You can still answer it late, but every investor will judge that answer. Investors who walked out are still listening: answer to their liking and they'll come back in. You can also tap a walk-out message once to plead with them directly. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
     </div>`;
   },
   offers() {
@@ -958,9 +959,9 @@ function renderPopup() {
   const cur = q ? S.qs[q.qn] : null;
   const inv = invById[q ? q.asker : pl.id];
   const prompt = q ? cur.text : pl.text;
-  const hint = oq ? '⏸ Clock paused until you pick an answer.'
+  const hint = `⏸ The chat is paused until you answer or close this. ${oq ? ''
     : lq ? 'You missed this one. Every investor will judge a late answer.'
-    : `${inv.name} is out. Give them a reason to come back in. You only get one try.`;
+    : `${inv.name} is out. Give them a reason to come back in. You only get one try.`}`;
   const choices = q ? cur.tags.map((tag) => [tag, QS[cur.i].a[tag](S.product)]) : pl.tags.map((tag) => [tag, PLEAS[tag](S.product)]);
   // Only animate when a different question opens, not on every re-render while it's up.
   const isNew = shownPopup !== qid;
@@ -1046,6 +1047,7 @@ function start(saved) {
   S = saved && saved.v === STATE_VERSION && saved.phase ? saved : fresh();
   // A restored game gets fresh clocks rather than instant timeouts from time spent away.
   if (S.phase === 'pitch') {
+    S.pausedAt = null;
     for (const oq of S.open || []) oq.deadline = Date.now() + oq.total;
     S.nextAt = Date.now() + NEXT_QUESTION_MIN * 1000;
   }
@@ -1057,7 +1059,22 @@ let ticker = null;
 // Opens one question's reply menu (closing any other). The chat bubble toggles; the panel row only opens.
 // Choosing a question refills its clock (once per question) and freezes it until you answer.
 // Closing the pop-up, or switching to another question, starts it running again from where it stopped.
+// While any pop-up is open the whole chat room is paused: no clock runs and no new question lands.
+// On resume every running clock (and the next question) is pushed back by the time spent paused.
+function pauseChat() {
+  if (S.pausedAt == null) S.pausedAt = Date.now();
+}
+function resumeChat() {
+  if (S.pausedAt == null) return;
+  const away = Date.now() - S.pausedAt;
+  for (const oq of S.open) if (oq.pausedLeft == null) oq.deadline += away;
+  S.nextAt += away;
+  S.pausedAt = null;
+}
+
 function setReplyFor(qid) {
+  // Resume first, so the question that was open (still frozen) isn't shifted twice.
+  if (qid === null) resumeChat();
   const prev = S.replyFor !== null ? openById(S.replyFor) : null;
   if (prev && prev.qid !== qid && prev.pausedLeft != null) {
     prev.deadline = Date.now() + prev.pausedLeft;
@@ -1069,6 +1086,7 @@ function setReplyFor(qid) {
     oq.pausedLeft = oq.refilled ? timeLeft(oq) : oq.total;
     oq.refilled = true;
   }
+  if (qid !== null) pauseChat();
 }
 
 function toggleReplies(qid, openOnly) {
@@ -1083,6 +1101,8 @@ function toggleReplies(qid, openOnly) {
 // players only see each investor's rough patience, so they have to feel the time pass.
 function tick() {
   if (S.phase !== 'pitch') return;
+  if (S.replyFor != null) { pauseChat(); return; }
+  resumeChat();
   const now = Date.now();
   const overdue = S.open.filter((oq) => oq.pausedLeft == null && oq.deadline <= now);
   if (overdue.length) { for (const oq of overdue) timeout(oq.qid); return; }
