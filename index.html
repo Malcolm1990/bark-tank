@@ -147,7 +147,9 @@ const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
 const MAX_OPEN = 3;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
-const STATE_VERSION = 18;
+const STATE_VERSION = 19;
+// How much an investor who walked out has to like your later answers before they come back in.
+const COMEBACK_POINTS = 10;
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
 const PATIENCE_PER_ANSWER = 2;
 const MIN_PATIENCE = 3;
@@ -164,37 +166,43 @@ const INV = [
     w: { numbers: 10, vision: -12, story: -6, humble: 14 },
     up: ['Sales fix everything. Keep going.', 'Straight answer. I respect that.', 'You know your business. That matters.'],
     down: ['Don\'t sell me. Tell me.', 'That\'s a pitch, not an answer.', 'Hype is just noise to me.'],
-    out: ['I\'ve heard enough. I\'m out.', 'You\'re not ready, and I don\'t wait. I\'m out.'] },
+    out: ['I\'ve heard enough. I\'m out.', 'You\'re not ready, and I don\'t wait. I\'m out.'],
+    back: ['Alright, that\'s a real answer. I\'m back in.', 'You just changed my mind. I\'m back in.'] },
   // The warm bet-on-the-founder one: backs grit and heart over spreadsheets.
   { id: 'poodle', name: 'Barbara Pawcoran', title: 'the Poodle', boost: 1.6, greed: -0.03, outAt: 15, patience: 7, royalty: false,
     w: { numbers: -2, vision: 4, story: 18, humble: 10 },
     up: ['I bet on the person, and I like this person.', 'Oh, my tail is wagging.', 'You\'ve got grit. I can smell it.'],
     down: ['I don\'t feel your fire yet.', 'Where\'s the person behind this?', 'You sound like a spreadsheet, dear.'],
-    out: ['My gut says no, and my gut is never wrong. I\'m out.', 'I don\'t feel the connection. I\'m out.'] },
+    out: ['My gut says no, and my gut is never wrong. I\'m out.', 'I don\'t feel the connection. I\'m out.'],
+    back: ['Now I feel your fire. I\'m back in, dear.', 'My gut just changed its mind. I\'m back in.'] },
   // The wise, cold, money-first elder: royalties, margins, no feelings, brutal one-liners.
   { id: 'dobie', name: 'Mr. Woofderful', title: 'the Doberman', boost: 1.7, greed: 0.03, outAt: 15, patience: -2, royalty: true, // open to royalty deals as an alternative
     w: { numbers: 16, vision: 6, story: -10, humble: -6 },
     up: ['In all my dog years I\'ve learned one thing: margins. Yours are lovely.', 'Ah, numbers. The only thing older and wiser than me.', 'Good. Now you\'re talking like an old dog who knows a few tricks.'],
     down: ['I\'ve buried more businesses than bones, pup, and that answer smells like one.', 'Money doesn\'t care about your feelings, pup.', 'Spare an old dog the bedtime story. What are the margins?'],
-    out: ['I\'ve seen a thousand pitches like this one, pup. I\'m out.', 'You\'re a hobby, not a business. I\'m out.'] },
+    out: ['I\'ve seen a thousand pitches like this one, pup. I\'m out.', 'You\'re a hobby, not a business. I\'m out.'],
+    back: ['Perhaps I was hasty, pup. I\'m back in.', 'Even an old dog can change his mind. I\'m back in.'] },
   // The branding and licensing hustler: brand, hard work, and knowing your numbers.
   { id: 'collie', name: 'Daymond Bone', title: 'the Border Collie', boost: 1.7, greed: 0.04, outAt: 15, patience: 0, royalty: false,
     w: { numbers: 12, vision: 10, story: 4, humble: 2 },
     up: ['That\'s a brand talking. I like it.', 'Now that\'s hustle.', 'People don\'t buy products, they buy brands. You get it.'],
     down: ['Where\'s the brand in that?', 'Nobody outworks a founder who knows their numbers. Do you?', 'You\'re wandering off the trail.'],
-    out: ['There\'s no brand here yet. I\'m out.', 'I can\'t herd this into a business. I\'m out.'] },
+    out: ['There\'s no brand here yet. I\'m out.', 'I can\'t herd this into a business. I\'m out.'],
+    back: ['Okay, now I see a brand. I\'m back in.', 'That\'s the hustle I wanted to see. I\'m back in.'] },
   // The polished retail queen: knows in seconds if a product will sell on live TV; loves cheap, patented, mass-market gadgets.
   { id: 'tori', name: 'Tori Greiner', title: 'the Chihuahua', boost: 1.9, greed: 0, outAt: 15, patience: 2, royalty: false,
     w: { numbers: 10, vision: 0, story: 6, humble: 8 },
     up: ['Oh, I can see this flying off the shelves.', 'That\'s a winner. I can feel it.', 'Customers would get this in three seconds. I love that.'],
     down: ['Hmm. Would anyone pick this up in a store?', 'I\'m not sure this sells itself.', 'That doesn\'t sound like a mass-market product.'],
-    out: ['I know a winner when I see one, and this isn\'t one. I\'m out.', 'I just can\'t see it on a shelf. I\'m out.'] },
+    out: ['I know a winner when I see one, and this isn\'t one. I\'m out.', 'I just can\'t see it on a shelf. I\'m out.'],
+    back: ['Wait, now I can see it on a shelf. I\'m back in!', 'Okay, you won me over. I\'m back in.'] },
   // The tech and racing mogul: security software money, fast cars, loves tech edges and patents, little patience.
   { id: 'robark', name: 'Robark', title: 'the Golden Retriever', boost: 1.75, greed: 0.02, outAt: 15, patience: -3, royalty: false,
     w: { numbers: 12, vision: 12, story: 2, humble: 4 },
     up: ['Now that\'s a business with horsepower.', 'Fast and secure. My two favourite things.', 'You just shifted into top gear.'],
     down: ['You\'re idling. I need speed.', 'Where\'s the tech edge here?', 'That answer has a flat tyre.'],
-    out: ['This won\'t make it past the first lap. I\'m out.', 'Too slow off the starting line. I\'m out.'] },
+    out: ['This won\'t make it past the first lap. I\'m out.', 'Too slow off the starting line. I\'m out.'],
+    back: ['You just found another gear. I\'m back in.', 'Back on the track. I\'m back in.'] },
 ];
 for (const inv of INV) inv.patience = Math.max(3, AVERAGE_PATIENCE + inv.patience);
 const invById = Object.fromEntries(INV.map((inv) => [inv.id, inv]));
@@ -354,6 +362,7 @@ function startRound() {
   S.lines.push({ who: 'Host', text: `Pitch ${S.round} of ${ROUNDS}. Set your ask, then trot into the tank.`, sys: true });
   S.interest = {};
   S.mood = {};
+  S.comeback = {};
   S.offers = [];
   S.result = null;
   S.counterFor = null;
@@ -444,10 +453,10 @@ function answer(qid, tag) {
   S.mark = S.lines.length;
   S.lines.push({ me: true, text: `@${invById[oq.asker].name} ${QS[cur.i].a[tag](prod)}` });
   for (const inv of INV) {
-    if (!isIn(inv.id)) continue;
     let delta = inv.w[tag] * (inv.id === oq.asker ? 1 : 0.4) + rand(-3, 3);
     if (inv.id === 'dobie' && tag === 'numbers' && prod.margin < 30) delta -= 12;
     if (inv.id === 'cuban' && tag === 'numbers' && prod.sales > 500000) delta += 6;
+    if (!isIn(inv.id)) { winBack(inv, delta); continue; }
     S.interest[inv.id] = clamp(Math.round(S.interest[inv.id] + delta), 0, 100);
     if (inv.id === oq.asker) {
       S.lines.push({ who: inv.name, text: pick(delta >= 0 ? inv.up : inv.down), talk: inv.id });
@@ -470,8 +479,8 @@ function answerLate(qid, tag) {
   S.lines.push({ me: true, text: `@${asker.name} Sorry for the wait! ${QS[cur.i].a[tag](prod)}` });
   S.lines.push({ who: 'Host', text: 'The whole tank is weighing your late answer.', sys: true });
   for (const inv of INV) {
-    if (!isIn(inv.id)) continue;
     const delta = inv.w[tag] + rand(-3, 3);
+    if (!isIn(inv.id)) { winBack(inv, delta); continue; }
     S.interest[inv.id] = clamp(Math.round(S.interest[inv.id] + delta), 0, 100);
     if (inv.id === lq.asker) {
       S.lines.push({ who: inv.name, text: `${delta >= 0 ? 'Better late than never.' : 'Late AND wrong.'} ${pick(delta >= 0 ? inv.up : inv.down)}`, talk: inv.id });
@@ -479,6 +488,17 @@ function answerLate(qid, tag) {
     }
   }
   afterResponse();
+}
+
+// An investor who walked out is still listening. Answers they like build toward a comeback;
+// ones they don't like set it back. Enough and they rejoin, just above their walk-out line.
+function winBack(inv, delta) {
+  if (S.phase !== 'pitch') return;
+  S.comeback[inv.id] = Math.max(0, (S.comeback[inv.id] ?? 0) + delta);
+  if (S.comeback[inv.id] < COMEBACK_POINTS) return;
+  S.comeback[inv.id] = 0;
+  S.interest[inv.id] = inv.outAt + 15;
+  S.lines.push({ who: inv.name, text: pick(inv.back), talk: inv.id });
 }
 
 const SLOW = ['Hello? Anyone there?', 'Tick tock. Too slow.', 'Silence isn\'t a strategy.', 'I asked you a question!', 'Did you fall asleep in the tank?'];
@@ -798,7 +818,7 @@ const PANELS = {
       <h2>${title}</h2>
       <div class="waits">${rows}${lateRows}</div>
       ${allAsked && S.late.length ? '<div class="row"><button class="go" id="offersNow">Hear the offers</button></div>' : ''}
-      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: choosing it refills that investor's clock and pauses it until you answer. Missed one? You can still answer it late, but every investor will judge that answer. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
+      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: choosing it refills that investor's clock and pauses it until you answer. Missed one? You can still answer it late, but every investor will judge that answer. Investors who walked out are still listening: answer to their liking and they'll come back in. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
     </div>`;
   },
   offers() {
