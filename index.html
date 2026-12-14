@@ -714,7 +714,7 @@ function renderSeats() {
   });
   const pics = state.map(({ inv, cls }) => `<div class="seat pic${cls}${talking.has(inv.id) ? ' talk' : ''}${inv.id === 'cuban' ? ' huge' : ''}">${SPRITES[inv.id]}</div>`);
   const labels = state.map(({ inv, lvl, cls }) => `<div class="seat txt${cls}">
-      <div class="nm">${inv.name}</div><div class="tt">${inv.title}</div><div class="pt">waits ${patienceOf(inv.id)}s${moodSeconds(inv.id) ? ` <span class="${moodSeconds(inv.id) > 0 ? 'calm' : 'cross'}">(${moodSeconds(inv.id) > 0 ? '+' : '−'}${Math.abs(moodSeconds(inv.id))})</span>` : ''}</div>
+      <div class="nm">${inv.name}</div><div class="tt">${inv.title}</div><div class="pt">waits roughly ${patienceOf(inv.id)}s${moodSeconds(inv.id) ? ` <span class="${moodSeconds(inv.id) > 0 ? 'calm' : 'cross'}">(${moodSeconds(inv.id) > 0 ? '+' : '−'}${Math.abs(moodSeconds(inv.id))})</span>` : ''}</div>
       ${showMeters && S.phase !== 'end' ? `<div class="meter" title="Interest"><i class="${lvl >= 60 ? 'hot' : ''}" style="width:${lvl}%"></i></div>` : ''}
     </div>`);
   $('#seats').innerHTML = pics.join('') + labels.join('');
