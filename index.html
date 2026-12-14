@@ -89,6 +89,11 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:8px 0 6px;color:var(-
 .facts div{background:var(--tan);border-radius:12px;padding:10px 12px}
 .facts b{display:block;font-size:20px;font-weight:800}
 .facts span{display:block;font-size:13px;color:var(--dim)}
+.hintbox{margin-top:14px;display:grid;gap:6px}
+.hintbox div{background:#fff8dc;border-radius:10px;padding:8px 12px;font-size:15px}
+.hintbox p{margin:0;font-weight:800;color:var(--grass2)}
+.hintbox p.off{color:#b3322a}
+.hintbox button{justify-self:start;border-color:#d4a72c;background:#fff8dc}
 .verdict{font-weight:800;margin:10px 0 0;padding:10px 14px;border-radius:12px}
 .offerlist{display:grid;gap:6px;margin-top:6px}
 .offerlist div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:8px 12px;border-radius:12px;background:var(--tan)}
@@ -144,7 +149,7 @@ const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
 const MAX_OPEN = 3;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
-const STATE_VERSION = 21;
+const STATE_VERSION = 22;
 // How much an investor who walked out has to like your later answers before they come back in.
 const COMEBACK_POINTS = 10;
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
@@ -367,9 +372,33 @@ function startRound() {
   S.mood = {};
   S.comeback = {};
   S.offers = [];
+  S.hints = [];
   S.result = null;
   S.counterFor = null;
   render();
+}
+
+// Each hint reveals a tighter range around what investors think the product is worth (the hidden fair
+// value). The true value sits at a random spot inside the range, so a hint never gives it away exactly.
+const HINT_SPREADS = [0.4, 0.2, 0.1];
+
+function takeHint() {
+  if (S.hints.length >= HINT_SPREADS.length) return;
+  const fair = S.product.fair;
+  const width = fair * HINT_SPREADS[S.hints.length] * 2;
+  const low = fair - width * rand(0.2, 0.8);
+  const roundK = (n) => Math.round(n / 5000) * 5000;
+  S.hints.push({ low: roundK(low), high: roundK(low + width) });
+  render();
+}
+
+// How your current ask compares with the tightest range you've been given.
+function hintFit(val) {
+  const latest = S.hints.at(-1);
+  if (!latest) return { text: '', ok: true };
+  if (val > latest.high) return { text: 'Your valuation is above this range. Expect growls.', ok: false };
+  if (val < latest.low) return { text: 'Your valuation is below this range. They\'ll love it, but you\'re giving away a lot.', ok: false };
+  return { text: 'Your valuation is inside this range. Nice!', ok: true };
 }
 
 function walkIn() {
@@ -829,6 +858,11 @@ const PANELS = {
         <input type="range" id="amt" min="25000" max="1000000" step="25000" value="${S.ask.amt}">
         <label for="eq">Equity you'll give: <span id="eqL">${S.ask.eq}%</span></label>
         <input type="range" id="eq" min="5" max="50" step="1" value="${S.ask.eq}">
+        <div class="hintbox">
+          ${S.hints.map((h, i) => `<div>Hint ${i + 1}: investors will likely value it between <b>${fmt(h.low)}</b> and <b>${fmt(h.high)}</b>.</div>`).join('')}
+          ${S.hints.length ? `<p id="hintfit" class="${hintFit(val).ok ? '' : 'off'}">${hintFit(val).text}</p>` : ''}
+          ${S.hints.length < HINT_SPREADS.length ? `<button id="hint">💡 ${S.hints.length ? 'Get a closer hint' : 'Get a hint'} (${HINT_SPREADS.length - S.hints.length} left)</button>` : ''}
+        </div>
         <div class="row"><button class="go" id="walk">Trot into the tank</button></div>
       </div>`;
   },
@@ -978,6 +1012,7 @@ $('#panel').addEventListener('click', (evt) => {
   const btn = evt.target.closest('button');
   if (!btn) return;
   if (btn.id === 'walk') walkIn();
+  else if (btn.id === 'hint') takeHint();
   else if (btn.dataset.q) toggleReplies(Number(btn.dataset.q), true);
   else if (btn.dataset.accept) settle(btn.dataset.accept, 'royalty' in btn.dataset);
   else if (btn.dataset.counter) { S.counterFor = btn.dataset.counter; render(); }
@@ -996,6 +1031,11 @@ $('#panel').addEventListener('input', (evt) => {
     $('#amtL').textContent = fmt(S.ask.amt);
     $('#eqL').textContent = `${S.ask.eq}%`;
     $('#val').textContent = fmt(S.ask.amt / (S.ask.eq / 100));
+    if ($('#hintfit')) {
+      const fit = hintFit(S.ask.amt / (S.ask.eq / 100));
+      $('#hintfit').textContent = fit.text;
+      $('#hintfit').classList.toggle('off', !fit.ok);
+    }
   } else if (el.id === 'ceq') {
     $('#ceqL').textContent = `${el.value}%`;
   }
