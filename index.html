@@ -197,9 +197,9 @@ const INV = [
     down: ['Don\'t sell me. Tell me.', 'That\'s a pitch, not an answer.', 'Hype is just noise to me.'],
     out: ['I\'ve heard enough. I\'m out.', 'You\'re not ready, and I don\'t wait. I\'m out.'],
     back: ['Alright, that\'s a real answer. I\'m back in.', 'You just changed my mind. I\'m back in.'] },
-  // The warm bet-on-the-founder one: backs grit and heart over spreadsheets.
+  // The warm bet-on-the-founder one: backs grit and heart over spreadsheets, and judges the entrepreneur more than the product.
   // She'll happily make a deal, but she has the shortest fuse in the tank: her walk-out line is the highest.
-  { id: 'poodle', name: 'Barbara Roarcoran', title: 'the Poodle', boost: 1.6, greed: -0.03, outAt: 32, patience: -2, royalty: false,
+  { id: 'poodle', name: 'Barbara Roarcoran', title: 'the Poodle', boost: 1.6, greed: -0.03, outAt: 32, patience: -2, royalty: false, founderFirst: true,
     w: { numbers: -12, vision: -6, story: 14, humble: 8 },
     up: ['I bet on the person, and I like this person.', 'Oh, my tail is wagging.', 'You\'ve got grit. I can smell it.'],
     down: ['I don\'t feel your fire yet.', 'Where\'s the person behind this?', 'You sound like a spreadsheet, dear.'],
@@ -429,6 +429,9 @@ function hintFit(val) {
   return { text: 'Your valuation is inside this range. Nice!', ok: true };
 }
 
+// How you come across counts extra with a founder-first investor, good or bad.
+const founderWeight = (inv) => (inv.founderFirst ? 1.4 : 1);
+
 function walkIn() {
   const prod = S.product;
   const askVal = S.ask.amt / (S.ask.eq / 100);
@@ -440,13 +443,15 @@ function walkIn() {
     if (inv.id === 'tori') val += (prod.price <= 40 ? 8 : -4) + (prod.patent ? 8 : 0);
     if (inv.id === 'shepherd') val += prod.margin >= 50 ? 10 : prod.margin < 30 ? -10 : 0;
     if (inv.id === 'cuban') val += prod.sales > 500000 ? 12 : -4;
-    // Barbara starts warier than the rest; a founder story wins her over.
-    if (inv.id === 'poodle') val += prod.story ? 2 : -8;
+    // Barbara starts warier than the rest, whatever the product: she makes up her mind from how you answer.
+    if (inv.id === 'poodle') val -= 3;
     // Robark backs tech: a patent is a head start on the track.
     if (inv.id === 'robark') val += prod.patent ? 10 : -3;
     if (inv.id === 'dobie') val += (prod.margin >= 45 ? 6 : 0) + (prod.story ? 4 : 0);
-    if (ratio > 1.3) val -= Math.min(35, (ratio - 1.3) * 28);
-    if (ratio < 0.8) val += 8;
+    // A founder-first investor cares half as much about the price tag.
+    const priceCare = inv.founderFirst ? 0.5 : 1;
+    if (ratio > 1.3) val -= Math.min(35, (ratio - 1.3) * 28) * priceCare;
+    if (ratio < 0.8) val += 8 * priceCare;
     S.interest[inv.id] = clamp(Math.round(val), 5, 95);
   }
   S.lines.push({ me: true, text: `Hi everyone! I'm asking ${fmt(S.ask.amt)} for ${S.ask.eq}% of ${prod.name}.` });
@@ -517,7 +522,7 @@ function answer(qid, tag) {
   S.mark = S.lines.length;
   S.lines.push({ me: true, text: `@${invById[oq.asker].name} ${QS[cur.i].a[tag](prod)}` });
   for (const inv of INV) {
-    let delta = inv.w[tag] * (inv.id === oq.asker ? 1 : 0.4) + rand(-3, 3);
+    let delta = (inv.w[tag] * (inv.id === oq.asker ? 1 : 0.4) + rand(-3, 3)) * founderWeight(inv);
     if (inv.id === 'shepherd' && tag === 'numbers' && prod.margin < 30) delta -= 12;
     if (inv.id === 'cuban' && tag === 'numbers' && prod.sales > 500000) delta += 6;
     if (!isIn(inv.id)) { winBack(inv, delta); continue; }
@@ -543,7 +548,7 @@ function answerLate(qid, tag) {
   S.lines.push({ me: true, text: `@${asker.name} Sorry for the wait! ${QS[cur.i].a[tag](prod)}` });
   S.lines.push({ who: 'Host', text: 'The whole tank is weighing your late answer.', sys: true });
   for (const inv of INV) {
-    const delta = inv.w[tag] + rand(-3, 3);
+    const delta = (inv.w[tag] + rand(-3, 3)) * founderWeight(inv);
     if (!isIn(inv.id)) { winBack(inv, delta); continue; }
     S.interest[inv.id] = clamp(Math.round(S.interest[inv.id] + delta), 0, 100);
     if (inv.id === lq.asker) {
@@ -655,7 +660,8 @@ function makeOffers() {
       S.lines.push({ who: inv.name, text: pick(inv.out), talk: inv.id });
       continue;
     }
-    const view = prod.fair * (0.55 + (lvl / 100) * 0.7);
+    // A founder-first investor's price swings more with how much she likes you.
+    const view = prod.fair * (inv.founderFirst ? 0.4 + (lvl / 100) * 0.95 : 0.55 + (lvl / 100) * 0.7);
     let eq = Math.round((S.ask.amt / view + inv.greed) * 100);
     if (eq > 55) {
       S.interest[inv.id] = 0;
@@ -808,8 +814,8 @@ const BIOS = {
   },
   poodle: {
     looks: 'A silver Poodle with a pom-pom topknot, fluffy ear puffs and a double strand of pearls.',
-    style: 'The warm one who bets on the founder. Backs grit and heart over spreadsheets.',
-    likes: 'Your story, your hustle and a little humility.',
+    style: 'The warm one who bets on the founder. She judges you more than the product, and cares less about the price tag.',
+    likes: 'Your story, your hustle and a little humility. Your answers count extra with her, good or bad.',
     watch: 'Happy to make a deal, but the most likely to walk out.',
   },
   shepherd: {
