@@ -93,6 +93,12 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:8px 0 6px;color:var(-
 .facts b{display:block;font-size:20px;font-weight:800}
 .facts span{display:block;font-size:13px;color:var(--dim)}
 .verdict{font-weight:800;margin:10px 0 0;padding:10px 14px;border-radius:12px}
+.offerlist{display:grid;gap:6px;margin-top:6px}
+.offerlist div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:8px 12px;border-radius:12px;background:var(--tan)}
+.offerlist div.you{outline:2px solid var(--red)}
+.offerlist small{grid-column:1 / -1;font-size:13px;color:var(--dim)}
+.tag.you{background:var(--red);color:#fff}
+h3{margin:16px 0 0;font-size:16px}
 .verdict.hit{background:#e3f4e0;color:var(--grass2)}
 .verdict.miss{background:#fdeceb;color:#b3322a}
 label{display:block;font-weight:600;margin:14px 0 4px}
@@ -141,7 +147,7 @@ const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
 const MAX_OPEN = 3;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
-const STATE_VERSION = 16;
+const STATE_VERSION = 17;
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
 const PATIENCE_PER_ANSWER = 2;
 const MIN_PATIENCE = 3;
@@ -327,7 +333,7 @@ const SPRITES = {
 
 // --- State ---
 let S;
-const fresh = () => ({ v: STATE_VERSION, round: 1, worth: 0, par: 0, raised: 0, deals: 0, phase: 'ask', product: null, ask: { amt: 150000, eq: 15 }, interest: {}, qi: 0, qs: [], offers: [], lines: [], result: null, counterFor: null, bestTotal: 0, bestHits: 0, possibleTotal: 0, possibleHits: 0 });
+const fresh = () => ({ v: STATE_VERSION, round: 1, worth: 0, par: 0, raised: 0, deals: 0, phase: 'ask', product: null, ask: { amt: 150000, eq: 15 }, interest: {}, qi: 0, qs: [], offers: [], lines: [], result: null, counterFor: null });
 
 function newProduct() {
   const [name, blurb, patent, story, origin] = pick(PRODUCTS);
@@ -621,19 +627,15 @@ function settle(id, withRoyalty = false) {
   const tookBest = mine.stake >= best.stake;
   const tookPossible = mine.stake >= possible.stake;
   S.worth += mine.stake;
-  S.bestTotal += best.stake;
-  S.possibleTotal += Math.max(possible.stake, best.stake);
-  if (tookBest) S.bestHits++;
-  if (tookPossible) S.possibleHits++;
   if (id) {
     const offer = S.offers.find((off) => off.id === id);
     const inv = invById[id];
     S.raised += offer.amt;
     S.deals++;
-    S.result = { deal: true, who: `${inv.name} ${inv.title}`, id, amt: offer.amt, eq: mine.eq, royaltyCost: mine.royaltyCost, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest, possible, tookPossible };
+    S.result = { deal: true, who: `${inv.name} ${inv.title}`, id, amt: offer.amt, eq: mine.eq, royaltyCost: mine.royaltyCost, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest, possible, tookPossible, options, mineKey: mine.key };
     msg = { who: inv.name, text: 'Welcome to the pack. Let\'s get to work.', talk: id };
   } else {
-    S.result = { deal: false, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest, possible, tookPossible };
+    S.result = { deal: false, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest, possible, tookPossible, options, mineKey: mine.key };
     msg = { who: 'Host', text: 'You trot out with 100% of your company and no partner.', sys: true };
   }
   S.par += prod.fair;
@@ -833,6 +835,13 @@ const PANELS = {
         : `Offered: you got ${pctOf(res.stake, res.best.stake)}% of the best offer, ${fmt(res.best.stake - res.stake)} off.`}</p>
       <p class="verdict ${res.tookPossible ? 'hit' : 'miss'}">${res.tookPossible ? 'That was the best deal possible. A perfect pitch!'
         : `Possible: you got ${pctOf(res.stake, Math.max(res.possible.stake, res.best.stake))}% of the best possible deal, ${fmt(Math.max(res.possible.stake, res.best.stake) - res.stake)} off.`}</p>
+      <h3>Every offer, vs. the best possible</h3>
+      <div class="offerlist">${[...res.options].sort((a, b) => b.stake - a.stake).map((opt) => {
+        const top = Math.max(res.possible.stake, res.best.stake);
+        const tags = `${opt.key === res.mineKey ? '<span class="tag you">your deal</span>' : ''}${opt.key === res.best.key ? '<span class="tag">best offer</span>' : ''}`;
+        return `<div class="${opt.key === res.mineKey ? 'you' : ''}"><span>${opt.label}${tags}</span><b>${fmt(opt.stake)}</b>
+          <small>${opt.stake >= top ? 'best possible' : `${pctOf(opt.stake, top)}% · ${fmt(top - opt.stake)} off`}</small></div>`;
+      }).join('')}</div>
       <div class="row"><button class="go" id="next">${S.round >= ROUNDS ? 'See your season' : 'Next pitch'}</button></div></div>`;
   },
   end() {
@@ -847,13 +856,7 @@ const PANELS = {
         <div><span>Deals closed</span><b>${S.deals} of ${ROUNDS}</b></div>
         <div><span>Cash raised</span><b>${fmt(S.raised)}</b></div>
         <div><span>Vs. going solo</span><b>${Math.round(ratio * 100)}%</b></div>
-        <div><span>Best offers total</span><b>${fmt(S.bestTotal)}</b><span>took the best offer ${S.bestHits} of ${ROUNDS}</span></div>
-        <div><span>Best possible total</span><b>${fmt(S.possibleTotal)}</b><span>hit the best possible ${S.possibleHits} of ${ROUNDS}</span></div>
       </div>
-      <p class="verdict ${S.worth >= S.bestTotal ? 'hit' : 'miss'}">${S.worth >= S.bestTotal ? 'You took the best offer every single pitch!'
-        : `Offered: you were ${fmt(S.bestTotal - S.worth)} off the best offers, ${pctOf(S.worth, S.bestTotal)}% of them.`}</p>
-      <p class="verdict ${S.worth >= S.possibleTotal ? 'hit' : 'miss'}">${S.worth >= S.possibleTotal ? 'You hit the best possible deal every pitch. Perfect season!'
-        : `Possible: you were ${fmt(S.possibleTotal - S.worth)} off a perfect season, ${pctOf(S.worth, S.possibleTotal)}% of it.`}</p>
       <div class="row"><button class="go" id="again">New season</button></div></div>`;
   },
 };
