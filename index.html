@@ -226,8 +226,8 @@ const INV = [
     down: ['Hmm. Would anyone pick this up in a store?', 'I\'m not sure this sells itself.', 'That doesn\'t sound like a mass-market product.'],
     out: ['I know a winner when I see one, and this isn\'t one. I\'m out.', 'I just can\'t see it on a shelf. I\'m out.'],
     back: ['Wait, now I can see it on a shelf. I\'m back in!', 'Okay, you won me over. I\'m back in.'] },
-  // The tech and racing mogul: security software money, fast cars, loves tech edges and patents, little patience.
-  { id: 'robark', name: 'Robark', title: 'the Golden Retriever', boost: 1.75, greed: 0.02, outAt: 15, patience: -3, royalty: false,
+  // The tech and racing mogul: security software money, fast cars, loves tech edges and patents, average patience.
+  { id: 'robark', name: 'Robark', title: 'the Golden Retriever', boost: 1.75, greed: 0.02, outAt: 15, patience: 0, royalty: false,
     w: { numbers: 12, vision: 12, story: 2, humble: 4 },
     up: ['Now that\'s a business with horsepower.', 'Fast and secure. My two favourite things.', 'You just shifted into top gear.'],
     down: ['You\'re idling. I need speed.', 'Where\'s the tech edge here?', 'That answer has a flat tyre.'],
@@ -834,7 +834,7 @@ const BIOS = {
     looks: 'A Golden Retriever in a racing helmet with the visor up and a red racing suit, with a glowing tech chip on his chest.',
     style: 'The tech and racing mogul who made his money in security software.',
     likes: 'A tech edge, patents and a big vision.',
-    watch: 'Little patience. Answer him quickly.',
+    watch: 'Average patience, but no patent and no tech edge makes for a tough sell.',
   },
 };
 
