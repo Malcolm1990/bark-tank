@@ -28,9 +28,21 @@ h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
 .seat svg{width:100%;max-width:150px;height:auto;display:block;margin:0 auto}
 /* Bark Cuban towers over the panel: on the far left, his drawing spills rightward past his seat so the stage edge never clips him. */
 .seat.huge svg{width:135%;max-width:200px;margin-left:-6%}
+.seat.pic{transform-origin:50% 100%;animation:breathe 3.2s ease-in-out infinite}
+.seat.pic:nth-child(2){animation-delay:-.6s}.seat.pic:nth-child(3){animation-delay:-1.9s}.seat.pic:nth-child(4){animation-delay:-1.1s}.seat.pic:nth-child(5){animation-delay:-2.5s}.seat.pic:nth-child(6){animation-delay:-.3s}
+@keyframes breathe{50%{transform:scale(1.015,1.03)}}
+.seat.pic svg{transform-origin:50% 100%;transition:transform .5s ease}
+.seat.pic:hover svg{animation:wiggle .6s ease-in-out}
+@keyframes wiggle{25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
 .seat.talk svg{animation:bob .5s ease-in-out 2}
 @keyframes bob{50%{transform:translateY(-8px) rotate(-3deg)}}
 .seat.out{opacity:.4;filter:grayscale(1)}
+.seat.pic.out{animation:none}
+.seat.pic.out svg{transform:translateY(6px) rotate(-5deg) scale(.95)}
+.seat.pic.leaving svg{animation:huff .7s ease-in-out}
+@keyframes huff{0%{transform:none}20%{transform:rotate(-6deg)}40%{transform:rotate(6deg)}60%{transform:rotate(-4deg)}100%{transform:translateY(6px) rotate(-5deg) scale(.95)}}
+.seat.pic.returning svg{animation:hop .7s cubic-bezier(.3,1.6,.5,1)}
+@keyframes hop{0%{transform:translateY(6px) rotate(-5deg) scale(.95)}40%{transform:translateY(-22px) rotate(3deg)}70%{transform:translateY(0) scale(1.05,.95)}100%{transform:none}}
 .seat .nm{font-weight:800;font-size:clamp(14px,1.8vw,17px);color:#fff;text-shadow:0 1px 2px #1d4d22}
 .seat .pt .calm{color:#fff6a8}
 .seat .pt .cross{color:#ffc2b8}
@@ -784,13 +796,43 @@ function renderSeats() {
     const out = showMeters && S.phase !== 'end' && !lvl;
     return { inv, lvl, cls: out ? ' out' : '' };
   });
-  const pics = state.map(({ inv, cls }) => `<div class="seat pic${cls}${talking.has(inv.id) ? ' talk' : ''}${inv.id === 'cuban' ? ' huge' : ''}">${SPRITES[inv.id]}</div>`);
   const labels = state.map(({ inv, lvl, cls }) => `<div class="seat txt${cls}">
       <div class="nm">${inv.name}</div><div class="tt">${inv.title}</div><div class="pt">waits roughly ${patienceOf(inv.id)}s${moodSeconds(inv.id) ? ` <span class="${moodSeconds(inv.id) > 0 ? 'calm' : 'cross'}">(${moodSeconds(inv.id) > 0 ? '+' : '−'}${Math.abs(moodSeconds(inv.id))})</span>` : ''}</div>
       ${showMeters && S.phase !== 'end' ? `<div class="meter" title="Interest"><i class="${lvl >= 60 ? 'hot' : ''}" style="width:${lvl}%"></i></div>` : ''}
     </div>`);
-  $('#seats').innerHTML = pics.join('') + labels.join('');
+  // The dogs are built once and then only have their classes changed, so the idle animation runs on
+  // smoothly instead of restarting on every render.
+  const box = $('#seats');
+  if (box.querySelectorAll('.seat.pic').length !== INV.length) {
+    box.innerHTML = INV.map((inv) => `<div class="seat pic${inv.id === 'cuban' ? ' huge' : ''}" data-id="${inv.id}">${SPRITES[inv.id]}</div>`).join('');
+  }
+  box.querySelectorAll('.seat.txt').forEach((el) => el.remove());
+  box.insertAdjacentHTML('beforeend', labels.join(''));
+  for (const { inv, cls } of state) {
+    const pic = box.querySelector(`.seat.pic[data-id="${inv.id}"]`);
+    const isOut = cls === ' out';
+    const wasOut = pic.classList.contains('out');
+    pic.classList.toggle('out', isOut);
+    // A one-off huff when they walk out, and a hop when they come back in.
+    const change = isOut && !wasOut ? 'leaving' : !isOut && wasOut ? 'returning' : null;
+    // Talk bounce replays for each new batch of chat lines, not on every render.
+    // A walk-out or comeback takes priority over the bounce for the line that announced it.
+    const talkKey = String(S.mark || 0);
+    if (change) {
+      pic.dataset.talked = talkKey;
+      restartAnim(pic, change);
+    } else if (talking.has(inv.id) && pic.dataset.talked !== talkKey) {
+      pic.dataset.talked = talkKey;
+      restartAnim(pic, 'talk');
+    } else if (!talking.has(inv.id)) pic.classList.remove('talk');
+  }
   placeGround();
+}
+
+function restartAnim(el, cls) {
+  el.classList.remove('leaving', 'returning', 'talk');
+  void el.offsetWidth; // forces a reflow so the browser replays the animation
+  el.classList.add(cls);
 }
 
 // Starts the grass exactly where the dogs stand, so the white labels below always sit on green.
