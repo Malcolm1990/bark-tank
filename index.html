@@ -1033,7 +1033,7 @@ function offerActions(off, inPopup) {
 // Tapping an investor's offer in the chat opens it as a pop-up with the same accept / counter choices.
 function renderOfferPopup() {
   const off = S.offers.find((o) => o.id === S.offerFor);
-  if (!off || off.gone) { S.offerFor = null; $('#popup').innerHTML = ''; shownPopup = null; return; }
+  if (!off || off.gone) { stopSpeaking(); S.offerFor = null; $('#popup').innerHTML = ''; shownPopup = null; return; }
   const inv = invById[off.id];
   const key = `offer:${off.id}`;
   const isNew = shownPopup !== key;
@@ -1047,7 +1047,10 @@ function renderOfferPopup() {
       <p class="hint">Growth boost ×${boostFor(off.id)}.${off.countered ? ' You\'ve already countered once.' : ' You get one counter. Back it with a reason that fits their values.'}</p>
       ${offerActions(off, true)}
     </div>`;
-  if (isNew) $('#popup .dialog button.go')?.focus();
+  if (isNew) {
+    $('#popup .dialog button.go')?.focus();
+    speak(inv.id, `${fmt(off.amt)} for ${off.eq}%.${off.royaltyEq !== null ? ` Or the royalty deal: ${fmt(off.amt)} for ${off.royaltyEq}%, plus a dollar a unit until I'm repaid.` : ''}`);
+  }
 }
 
 const PANELS = {
@@ -1146,6 +1149,34 @@ const PANELS = {
 
 // The multiple-choice replies for the question you tapped, as a pop-up over the game.
 let shownPopup = null;
+// Each dog's speaking voice for the pop-ups: pitch and speed that suit the character.
+const VOICES = {
+  cuban: { pitch: 0.6, rate: 0.95 },
+  poodle: { pitch: 1.3, rate: 1 },
+  shepherd: { pitch: 0.7, rate: 0.82 },
+  dobie: { pitch: 0.85, rate: 1.05 },
+  tori: { pitch: 1.6, rate: 1.12 },
+  robark: { pitch: 1.1, rate: 1.1 },
+};
+
+// "$150k" and "$1.11M" read badly aloud, so spell money out before speaking.
+const sayable = (text) => text
+  .replace(/\$([\d.]+)M/g, '$1 million dollars')
+  .replace(/\$([\d.]+)k/g, '$1 thousand dollars')
+  .replace(/(\d+)%/g, '$1 percent');
+
+// Reads a pop-up's words aloud in that investor's voice, using the browser's built-in speech.
+function speak(id, text) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const line = new SpeechSynthesisUtterance(sayable(text));
+  Object.assign(line, VOICES[id] ?? {});
+  speechSynthesis.speak(line);
+}
+function stopSpeaking() {
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
+
 function renderPopup() {
   if (S.phase === 'offers' && S.offerFor) { renderOfferPopup(); return; }
   const qid = S.phase === 'pitch' ? S.replyFor : null;
@@ -1153,7 +1184,12 @@ function renderPopup() {
   const lq = qid ? lateById(qid) : null;
   const pl = qid ? pleaById(qid) : null;
   const q = oq || lq;
-  if (!q && !pl) { $('#popup').innerHTML = ''; shownPopup = null; return; }
+  if (!q && !pl) {
+    if (shownPopup !== null) stopSpeaking();
+    $('#popup').innerHTML = '';
+    shownPopup = null;
+    return;
+  }
   const cur = q ? S.qs[q.qn] : null;
   const inv = invById[q ? q.asker : pl.id];
   const prompt = q ? cur.text : pl.text;
@@ -1173,7 +1209,10 @@ function renderPopup() {
       <p class="hint">${hint}</p>
       <div class="choices">${choices.map(([tag, text]) => `<button data-a="${tag}" data-q="${qid}">${text}</button>`).join('')}</div>
     </div>`;
-  if (isNew) $('#popup .choices button')?.focus();
+  if (isNew) {
+    $('#popup .choices button')?.focus();
+    speak(inv.id, prompt);
+  }
 }
 
 function closePopup() {
