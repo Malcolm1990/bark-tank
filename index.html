@@ -92,7 +92,7 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:8px 0 6px;color:var(-
 .facts div{background:var(--tan);border-radius:12px;padding:10px 12px}
 .facts b{display:block;font-size:20px;font-weight:800}
 .facts span{display:block;font-size:13px;color:var(--dim)}
-.verdict{font-weight:800;margin:14px 0 0;padding:10px 14px;border-radius:12px}
+.verdict{font-weight:800;margin:10px 0 0;padding:10px 14px;border-radius:12px}
 .verdict.hit{background:#e3f4e0;color:var(--grass2)}
 .verdict.miss{background:#fdeceb;color:#b3322a}
 label{display:block;font-weight:600;margin:14px 0 4px}
@@ -141,7 +141,7 @@ const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
 const MAX_OPEN = 3;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
-const STATE_VERSION = 15;
+const STATE_VERSION = 16;
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
 const PATIENCE_PER_ANSWER = 2;
 const MIN_PATIENCE = 3;
@@ -327,7 +327,7 @@ const SPRITES = {
 
 // --- State ---
 let S;
-const fresh = () => ({ v: STATE_VERSION, round: 1, worth: 0, par: 0, raised: 0, deals: 0, phase: 'ask', product: null, ask: { amt: 150000, eq: 15 }, interest: {}, qi: 0, qs: [], offers: [], lines: [], result: null, counterFor: null, bestTotal: 0, bestHits: 0 });
+const fresh = () => ({ v: STATE_VERSION, round: 1, worth: 0, par: 0, raised: 0, deals: 0, phase: 'ask', product: null, ask: { amt: 150000, eq: 15 }, interest: {}, qi: 0, qs: [], offers: [], lines: [], result: null, counterFor: null, bestTotal: 0, bestHits: 0, possibleTotal: 0, possibleHits: 0 });
 
 function newProduct() {
   const [name, blurb, patent, story, origin] = pick(PRODUCTS);
@@ -569,25 +569,42 @@ function counter(id, wantEq) {
 }
 
 const boostFor = (id) => invById[id].boost;
+const pctOf = (part, whole) => Math.round((part / Math.max(1, whole)) * 100);
 
-// Every choice that was on the table this pitch, each scored with the same luck,
-// so "best deal" compares like with like. Offers lost to a failed counter still count:
-// they were there for the taking before you pushed.
-function dealOptions(prod, dealLuck, soloLuck) {
+// Scores a list of deals {id, amt, eq, royaltyEq} plus walking away, all with the same luck,
+// so different deals are compared like with like.
+function scoreDeals(prod, deals, dealLuck, soloLuck) {
   const options = [{ key: 'solo', label: 'Walking away with 100%', outcome: Math.round(prod.fair * soloLuck), stake: Math.round(prod.fair * soloLuck) }];
-  for (const off of S.offers) {
-    const inv = invById[off.id];
+  for (const deal of deals) {
+    const inv = invById[deal.id];
     // A partner's network multiplies the company; this is the core trade-off against equity given away.
     const outcome = Math.round(prod.fair * inv.boost * dealLuck);
-    const eq = off.gone ? off.origEq : off.eq;
-    options.push({ key: `${off.id}|eq`, label: `${inv.name}: ${fmt(off.amt)} for ${eq}%`, id: off.id, eq, royaltyCost: 0, outcome, stake: Math.max(0, Math.round(outcome * (1 - eq / 100))) });
-    if (off.royaltyEq !== null) {
-      const royaltyEq = off.gone ? royaltyEquity(off.origEq) : off.royaltyEq;
+    options.push({ key: `${deal.id}|eq`, label: `${inv.name}: ${fmt(deal.amt)} for ${deal.eq}%`, id: deal.id, eq: deal.eq, royaltyCost: 0, outcome, stake: Math.max(0, Math.round(outcome * (1 - deal.eq / 100))) });
+    if (deal.royaltyEq !== null) {
       // A royalty deal pays the investor back out of sales first, which comes out of your share.
-      options.push({ key: `${off.id}|royalty`, label: `${inv.name}'s royalty deal: ${fmt(off.amt)} for ${royaltyEq}% + royalty`, id: off.id, eq: royaltyEq, royaltyCost: off.amt, outcome, stake: Math.max(0, Math.round(outcome * (1 - royaltyEq / 100) - off.amt)) });
+      options.push({ key: `${deal.id}|royalty`, label: `${inv.name}'s royalty deal: ${fmt(deal.amt)} for ${deal.royaltyEq}% + royalty`, id: deal.id, eq: deal.royaltyEq, royaltyCost: deal.amt, outcome, stake: Math.max(0, Math.round(outcome * (1 - deal.royaltyEq / 100) - deal.amt)) });
     }
   }
   return options;
+}
+
+const bestOf = (options) => options.reduce((top, opt) => (opt.stake > top.stake ? opt : top));
+
+// The deals actually on the table. Offers lost to a failed counter still count:
+// they were there for the taking before you pushed.
+const offeredDeals = () => S.offers.map((off) => ({
+  id: off.id, amt: off.amt,
+  eq: off.gone ? off.origEq : off.eq,
+  royaltyEq: off.royaltyEq === null ? null : off.gone ? royaltyEquity(off.origEq) : off.royaltyEq,
+}));
+
+// What a perfect pitch could have produced for the same cash: every investor stays in at full
+// interest and offers the least equity they would ever take for it (the same formula makeOffers uses).
+function possibleDeals(prod) {
+  return INV.map((inv) => {
+    const eq = Math.max(1, Math.round((S.ask.amt / (prod.fair * 1.25) + inv.greed) * 100));
+    return { id: inv.id, amt: S.ask.amt, eq, royaltyEq: inv.royalty ? royaltyEquity(eq) : null };
+  }).filter((deal) => deal.eq <= 55);
 }
 
 function settle(id, withRoyalty = false) {
@@ -595,22 +612,28 @@ function settle(id, withRoyalty = false) {
   let msg;
   S.mark = S.lines.length;
   S.lines.push({ me: true, text: id ? `@${invById[id].name} you have a deal!${withRoyalty ? ' I\'ll take the royalty version.' : ''}` : 'Thank you all, but I\'m going to pass.' });
-  const options = dealOptions(prod, rand(0.85, 1.2), rand(0.75, 1.05));
-  const best = options.reduce((top, opt) => (opt.stake > top.stake ? opt : top));
+  const dealLuck = rand(0.85, 1.2);
+  const soloLuck = rand(0.75, 1.05);
+  const options = scoreDeals(prod, offeredDeals(), dealLuck, soloLuck);
+  const best = bestOf(options);
+  const possible = bestOf(scoreDeals(prod, possibleDeals(prod), dealLuck, soloLuck));
   const mine = options.find((opt) => opt.key === (id ? `${id}|${withRoyalty ? 'royalty' : 'eq'}` : 'solo'));
   const tookBest = mine.stake >= best.stake;
+  const tookPossible = mine.stake >= possible.stake;
   S.worth += mine.stake;
   S.bestTotal += best.stake;
+  S.possibleTotal += Math.max(possible.stake, best.stake);
   if (tookBest) S.bestHits++;
+  if (tookPossible) S.possibleHits++;
   if (id) {
     const offer = S.offers.find((off) => off.id === id);
     const inv = invById[id];
     S.raised += offer.amt;
     S.deals++;
-    S.result = { deal: true, who: `${inv.name} ${inv.title}`, id, amt: offer.amt, eq: mine.eq, royaltyCost: mine.royaltyCost, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest };
+    S.result = { deal: true, who: `${inv.name} ${inv.title}`, id, amt: offer.amt, eq: mine.eq, royaltyCost: mine.royaltyCost, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest, possible, tookPossible };
     msg = { who: inv.name, text: 'Welcome to the pack. Let\'s get to work.', talk: id };
   } else {
-    S.result = { deal: false, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest };
+    S.result = { deal: false, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest, possible, tookPossible };
     msg = { who: 'Host', text: 'You trot out with 100% of your company and no partner.', sys: true };
   }
   S.par += prod.fair;
@@ -803,10 +826,13 @@ const PANELS = {
     return `<div class="card"><h2>${res.deal ? 'Deal!' : 'No deal'}</h2>${body}
       <div class="facts">
         <div><span>Your deal</span><b>${fmt(res.stake)}</b></div>
-        <div><span>Best deal</span><b>${fmt(res.best.stake)}</b><span>${res.best.label}</span></div>
+        <div><span>Best deal offered</span><b>${fmt(res.best.stake)}</b><span>${res.best.label}</span></div>
+        <div><span>Best deal possible</span><b>${fmt(Math.max(res.possible.stake, res.best.stake))}</b><span>${res.possible.stake > res.best.stake ? res.possible.label : 'The best offer was as good as it gets'}</span></div>
       </div>
       <p class="verdict ${res.tookBest ? 'hit' : 'miss'}">${res.tookBest ? 'You took the best deal on the table!'
-        : `You got ${Math.round((res.stake / Math.max(1, res.best.stake)) * 100)}% of the best deal, ${fmt(res.best.stake - res.stake)} off.`}</p>
+        : `Offered: you got ${pctOf(res.stake, res.best.stake)}% of the best offer, ${fmt(res.best.stake - res.stake)} off.`}</p>
+      <p class="verdict ${res.tookPossible ? 'hit' : 'miss'}">${res.tookPossible ? 'That was the best deal possible. A perfect pitch!'
+        : `Possible: you got ${pctOf(res.stake, Math.max(res.possible.stake, res.best.stake))}% of the best possible deal, ${fmt(Math.max(res.possible.stake, res.best.stake) - res.stake)} off.`}</p>
       <div class="row"><button class="go" id="next">${S.round >= ROUNDS ? 'See your season' : 'Next pitch'}</button></div></div>`;
   },
   end() {
@@ -821,11 +847,13 @@ const PANELS = {
         <div><span>Deals closed</span><b>${S.deals} of ${ROUNDS}</b></div>
         <div><span>Cash raised</span><b>${fmt(S.raised)}</b></div>
         <div><span>Vs. going solo</span><b>${Math.round(ratio * 100)}%</b></div>
-        <div><span>Best deals possible</span><b>${fmt(S.bestTotal)}</b></div>
-        <div><span>Best deal taken</span><b>${S.bestHits} of ${ROUNDS}</b></div>
+        <div><span>Best offers total</span><b>${fmt(S.bestTotal)}</b><span>took the best offer ${S.bestHits} of ${ROUNDS}</span></div>
+        <div><span>Best possible total</span><b>${fmt(S.possibleTotal)}</b><span>hit the best possible ${S.possibleHits} of ${ROUNDS}</span></div>
       </div>
-      <p class="verdict ${S.worth >= S.bestTotal ? 'hit' : 'miss'}">${S.worth >= S.bestTotal ? 'You took the best deal every single pitch. Perfect season!'
-        : `You were ${fmt(S.bestTotal - S.worth)} off the best possible season: ${Math.round((S.worth / Math.max(1, S.bestTotal)) * 100)}% of it.`}</p>
+      <p class="verdict ${S.worth >= S.bestTotal ? 'hit' : 'miss'}">${S.worth >= S.bestTotal ? 'You took the best offer every single pitch!'
+        : `Offered: you were ${fmt(S.bestTotal - S.worth)} off the best offers, ${pctOf(S.worth, S.bestTotal)}% of them.`}</p>
+      <p class="verdict ${S.worth >= S.possibleTotal ? 'hit' : 'miss'}">${S.worth >= S.possibleTotal ? 'You hit the best possible deal every pitch. Perfect season!'
+        : `Possible: you were ${fmt(S.possibleTotal - S.worth)} off a perfect season, ${pctOf(S.worth, S.possibleTotal)}% of it.`}</p>
       <div class="row"><button class="go" id="again">New season</button></div></div>`;
   },
 };
