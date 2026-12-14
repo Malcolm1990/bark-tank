@@ -173,10 +173,10 @@ const clamp = (val, lo, hi) => Math.max(lo, Math.min(hi, val));
 const fmt = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 2)}M` : `$${Math.round(n / 1e3)}k`;
 const ROUNDS = 5;
 const QUESTIONS_PER_PITCH = 5;
-// Questions overlap: a new one lands this many seconds after the last, up to MAX_OPEN waiting at once.
+// Questions overlap: a new one lands this many seconds after the last, however many are still waiting,
+// so you never have to answer everyone to keep the pitch moving.
 const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
-const MAX_OPEN = 3;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
 const STATE_VERSION = 27;
 // How much an investor who walked out has to like your later answers before they come back in.
@@ -1333,7 +1333,7 @@ function tick() {
   const now = Date.now();
   const overdue = S.open.filter((oq) => oq.pausedLeft == null && oq.deadline <= now);
   if (overdue.length) { for (const oq of overdue) timeout(oq.qid); return; }
-  if (S.asked < S.qs.length && S.open.length < MAX_OPEN && now >= S.nextAt) {
+  if (S.asked < S.qs.length && now >= S.nextAt) {
     S.mark = S.lines.length;
     if (askNext()) { render(); return; }
     S.nextAt = now + 1000;
