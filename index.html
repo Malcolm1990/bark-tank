@@ -175,7 +175,7 @@ const INV = [
     back: ['Alright, that\'s a real answer. I\'m back in.', 'You just changed my mind. I\'m back in.'] },
   // The warm bet-on-the-founder one: backs grit and heart over spreadsheets.
   // She'll happily make a deal, but she has the shortest fuse in the tank: her walk-out line is the highest.
-  { id: 'poodle', name: 'Barbara Roarcaron', title: 'the Poodle', boost: 1.6, greed: -0.03, outAt: 32, patience: -2, royalty: false,
+  { id: 'poodle', name: 'Barbara Roarcoran', title: 'the Poodle', boost: 1.6, greed: -0.03, outAt: 32, patience: -2, royalty: false,
     w: { numbers: -12, vision: -6, story: 14, humble: 8 },
     up: ['I bet on the person, and I like this person.', 'Oh, my tail is wagging.', 'You\'ve got grit. I can smell it.'],
     down: ['I don\'t feel your fire yet.', 'Where\'s the person behind this?', 'You sound like a spreadsheet, dear.'],
@@ -323,7 +323,7 @@ const SPRITES = {
     <ellipse cx="60" cy="62" rx="9" ry="5.5" fill="#0d0a08"/><ellipse cx="58" cy="60.5" rx="2.6" ry="1.4" fill="#4a3a2c"/>
     <path d="M60 67v6 M42 74Q50 84 60 74Q70 84 78 74" fill="none" stroke="#0d0a08" stroke-width="2.2" stroke-linecap="round"/>
     <path d="M30 29Q60 12 90 29L89 36Q60 20 31 36z" fill="#fff"/><path d="M30.5 32.5Q60 16 89.5 32.5" fill="none" stroke="#1d5fd1" stroke-width="2.2"/></svg>`,
-  // Barbara Roarcaron: a silver poodle with a pom-pom topknot, fluffy ear puffs and a double strand of pearls.
+  // Barbara Roarcoran: a silver poodle with a pom-pom topknot, fluffy ear puffs and a double strand of pearls.
   poodle: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="34" ry="5" fill="#00000030"/>
     <ellipse cx="60" cy="102" rx="28" ry="14" fill="#a9a6b6"/><g fill="#b6b3c2">${[38, 48, 60, 72, 82].map((x) => `<circle cx="${x}" cy="${92 + Math.abs(x - 60) / 6}" r="7"/>`).join('')}</g>
     <g fill="#9c99aa">${[[32, 54], [30, 66], [35, 77], [88, 54], [90, 66], [85, 77]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9"/>`).join('')}</g>
