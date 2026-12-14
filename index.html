@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bark Tank</title>
-<meta name="claude:search" content="A pitch-the-investors game set in a sunny dog park. You get a product, set your ask (cash for equity), answer overlapping questions in a group chat by tapping an investor's message and picking a reply, with six dog investors (a chihuahua, a doberman, a giant mastiff, a poodle, a border collie and a racing golden retriever), before the timer runs out, then accept, counter or walk away from their offers. Five pitches make a season, scored by the value of the stake you keep. Similar to business reality-show pitch games.">
+<meta name="claude:search" content="A pitch-the-investors game set in a sunny dog park. You get a product, set your ask (cash for equity), answer overlapping questions in a group chat by tapping an investor's message and picking a reply, with six dog investors (a chihuahua, a doberman, a giant mastiff, a poodle, a border dobie and a racing golden retriever), before the timer runs out, then accept, counter or walk away from their offers. Five pitches make a season, scored by the value of the stake you keep. Similar to business reality-show pitch games.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -147,7 +147,7 @@ const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
 const MAX_OPEN = 3;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
-const STATE_VERSION = 19;
+const STATE_VERSION = 20;
 // How much an investor who walked out has to like your later answers before they come back in.
 const COMEBACK_POINTS = 10;
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
@@ -176,18 +176,18 @@ const INV = [
     out: ['My gut says no, and my gut is never wrong. I\'m out.', 'I don\'t feel the connection. I\'m out.'],
     back: ['Now I feel your fire. I\'m back in, dear.', 'My gut just changed its mind. I\'m back in.'] },
   // The wise, cold, money-first elder: royalties, margins, no feelings, brutal one-liners.
-  { id: 'dobie', name: 'Mr. Woofderful', title: 'the Doberman', boost: 1.7, greed: 0.03, outAt: 15, patience: -2, royalty: true, // open to royalty deals as an alternative
+  { id: 'shepherd', name: 'Mr. Woofderful', title: 'the German Shepherd', boost: 1.7, greed: 0.03, outAt: 15, patience: -2, royalty: true, // open to royalty deals as an alternative
     w: { numbers: 16, vision: 6, story: -10, humble: -6 },
     up: ['In all my dog years I\'ve learned one thing: margins. Yours are lovely.', 'Ah, numbers. The only thing older and wiser than me.', 'Good. Now you\'re talking like an old dog who knows a few tricks.'],
     down: ['I\'ve buried more businesses than bones, pup, and that answer smells like one.', 'Money doesn\'t care about your feelings, pup.', 'Spare an old dog the bedtime story. What are the margins?'],
     out: ['I\'ve seen a thousand pitches like this one, pup. I\'m out.', 'You\'re a hobby, not a business. I\'m out.'],
     back: ['Perhaps I was hasty, pup. I\'m back in.', 'Even an old dog can change his mind. I\'m back in.'] },
   // The branding and licensing hustler: brand, hard work, and knowing your numbers.
-  { id: 'collie', name: 'Daymond Bone', title: 'the Border Collie', boost: 1.7, greed: 0.04, outAt: 15, patience: 0, royalty: false,
+  { id: 'dobie', name: 'Daymond Bone', title: 'the Doberman', boost: 1.7, greed: 0.04, outAt: 15, patience: 0, royalty: false,
     w: { numbers: 12, vision: 10, story: 4, humble: 2 },
     up: ['That\'s a brand talking. I like it.', 'Now that\'s hustle.', 'People don\'t buy products, they buy brands. You get it.'],
-    down: ['Where\'s the brand in that?', 'Nobody outworks a founder who knows their numbers. Do you?', 'You\'re wandering off the trail.'],
-    out: ['There\'s no brand here yet. I\'m out.', 'I can\'t herd this into a business. I\'m out.'],
+    down: ['Where\'s the brand in that?', 'Nobody outworks a founder who knows their numbers. Do you?', 'You\'re barking up the wrong tree.'],
+    out: ['There\'s no brand here yet. I\'m out.', 'I can\'t guard a brand that isn\'t there. I\'m out.'],
     back: ['Okay, now I see a brand. I\'m back in.', 'That\'s the hustle I wanted to see. I\'m back in.'] },
   // The polished retail queen: knows in seconds if a product will sell on live TV; loves cheap, patented, mass-market gadgets.
   { id: 'tori', name: 'Tori Greiner', title: 'the Chihuahua', boost: 1.9, greed: 0, outAt: 15, patience: 2, royalty: false,
@@ -286,15 +286,18 @@ const SPRITES = {
     <path d="M52 74q8 7 16 0" fill="none" stroke="#2a1a10" stroke-width="2" stroke-linecap="round"/>
     <path d="M34 46Q34 14 60 14Q86 14 86 46Q60 36 34 46z" fill="#111"/><path d="M42 24Q60 17 78 24" fill="none" stroke="#38e1ff" stroke-width="3"/>
     <path d="M36 46Q60 34 84 46L83 50Q60 40 37 50z" fill="#3a3f47"/><path d="M38 47Q60 36 82 47" fill="none" stroke="#38e1ff" stroke-width="1.2" opacity=".8"/></svg>`,
-  // Mr. Woofderful is the wise elder: grey muzzle and bushy brows, heavy-lidded eyes, half-moon specs, dark suit and red tie.
-  dobie: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="36" ry="5" fill="#00000030"/>
+  // Mr. Woofderful is a wise elderly German Shepherd: tan face with a black saddle, grey muzzle, bushy white brows,
+  // heavy-lidded eyes, half-moon specs, dark suit and red tie.
+  shepherd: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="36" ry="5" fill="#00000030"/>
     <ellipse cx="60" cy="102" rx="30" ry="14" fill="#23232b"/><path d="M48 89l12 15 12-15z" fill="#fff"/>
     <path d="M57 92h6l-1 4 3 9-5 4-5-4 3-9z" fill="#e2463b"/><path d="M44 90l16 18 M76 90l-16 18" stroke="#3a3a46" stroke-width="5" stroke-linecap="round"/>
-    <path d="M38 44L30 6 54 32z M82 44L90 6 66 32z" fill="#2e2a2d"/><path d="M38 38L33 14 48 32z M82 38L87 14 72 32z" fill="#8a7d78"/>
-    <ellipse cx="60" cy="52" rx="24" ry="24" fill="#2e2a2d"/><ellipse cx="60" cy="74" rx="14" ry="16" fill="#2e2a2d"/><ellipse cx="60" cy="33" rx="12" ry="5" fill="#6e676a"/>
-    <ellipse cx="60" cy="80" rx="12" ry="10" fill="#b9b4b2"/><ellipse cx="60" cy="71" rx="9" ry="6" fill="#8d8789"/><path d="M55 88q5 6 10 0" fill="#d8d4d2"/>
-    <g fill="#fff"><circle cx="50" cy="55" r="4.5"/><circle cx="70" cy="55" r="4.5"/></g><g fill="#111"><circle cx="50" cy="56.5" r="2.5"/><circle cx="70" cy="56.5" r="2.5"/></g>
-    <path d="M45.5 55.5a4.5 4.5 0 0 1 9 0z M65.5 55.5a4.5 4.5 0 0 1 9 0z" fill="#2e2a2d"/>
+    <path d="M37 46L28 8 55 32z M83 46L92 8 65 32z" fill="#2b2420"/><path d="M38 40L32 16 50 33z M82 40L88 16 70 33z" fill="#c98b4a"/>
+    <ellipse cx="60" cy="52" rx="24" ry="24" fill="#c98b4a"/><ellipse cx="60" cy="74" rx="14" ry="16" fill="#c98b4a"/>
+    <path d="M40 40Q60 22 80 40Q74 50 60 50Q46 50 40 40z" fill="#2b2420"/><ellipse cx="54" cy="33" rx="8" ry="3" fill="#4a3f38"/>
+    <path d="M50 62Q60 56 70 62L68 74Q60 70 52 74z" fill="#2b2420"/>
+    <ellipse cx="60" cy="81" rx="12" ry="9" fill="#b9b4b2"/><ellipse cx="60" cy="72" rx="7" ry="5" fill="#8d8789"/><path d="M55 88q5 6 10 0" fill="#d8d4d2"/>
+    <g fill="#fff"><circle cx="50" cy="55" r="4.5"/><circle cx="70" cy="55" r="4.5"/></g><g fill="#2a1a10"><circle cx="50" cy="56.5" r="2.5"/><circle cx="70" cy="56.5" r="2.5"/></g>
+    <path d="M45.5 55.5a4.5 4.5 0 0 1 9 0z M65.5 55.5a4.5 4.5 0 0 1 9 0z" fill="#c98b4a"/>
     <ellipse cx="48" cy="47" rx="8" ry="3.5" fill="#e3dfdd" transform="rotate(-12 48 47)"/><ellipse cx="72" cy="47" rx="8" ry="3.5" fill="#e3dfdd" transform="rotate(12 72 47)"/>
     <path d="M43 60h14a7 5 0 0 1-14 0z M63 60h14a7 5 0 0 1-14 0z" fill="rgba(255,255,255,.18)" stroke="#d4a72c" stroke-width="1.8"/><path d="M57 60q3-2 6 0" fill="none" stroke="#d4a72c" stroke-width="1.8"/>
     <ellipse cx="60" cy="70" rx="6" ry="4" fill="#111"/><path d="M53 82q7 5 14 0" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>`,
@@ -326,16 +329,18 @@ const SPRITES = {
     <path d="M55 76q5 4 10 0" fill="none" stroke="#2a2230" stroke-width="2" stroke-linecap="round"/>
     <g fill="#fbf6ec" stroke="#d8cbb4" stroke-width=".8">${[[9, 40, 85, 9], [11, 35, 88, 14]].map(([n, x0, y0, sag]) => Array.from({ length: n }, (_, i) => { const mid = (n - 1) / 2; return `<circle cx="${x0 + i * ((120 - 2 * x0) / (n - 1))}" cy="${y0 + sag * (1 - ((i - mid) / mid) ** 2)}" r="3.2"/>`; }).join('')).join('')}</g>
     <g fill="#fff">${[[9, 40, 85, 9], [11, 35, 88, 14]].map(([n, x0, y0, sag]) => Array.from({ length: n }, (_, i) => { const mid = (n - 1) / 2; return `<circle cx="${x0 + i * ((120 - 2 * x0) / (n - 1)) - 1}" cy="${y0 + sag * (1 - ((i - mid) / mid) ** 2) - 1.1}" r="1"/>`; }).join('')).join('')}</g></svg>`,
-  // Daymond Bone is the fashion mogul: plum bomber with gold trim, white tee, gold chain, designer shades and an earring.
-  collie: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="34" ry="5" fill="#00000030"/>
+  // Daymond Bone is the fashion mogul, a black-and-rust Doberman: plum bomber with gold trim, white tee, gold chain,
+  // designer shades and an earring.
+  dobie: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="34" ry="5" fill="#00000030"/>
     <ellipse cx="60" cy="101" rx="31" ry="15" fill="#6b2d5c"/><ellipse cx="46" cy="97" rx="12" ry="7" fill="#84406f"/>
     <path d="M47 87l13 17 13-17z" fill="#fff"/><path d="M45 87l15 19 M75 87l-15 19" stroke="#e8b931" stroke-width="3" stroke-linecap="round"/>
-    <path d="M38 44L32 14 54 32z M82 44L88 14 66 32z" fill="#22201f"/><path d="M32 14l10 4-6 8z M88 14l-10 4 6 8z" fill="#3a3634"/><circle cx="84" cy="38" r="2.8" fill="#e8b931"/>
-    <ellipse cx="60" cy="54" rx="25" ry="25" fill="#22201f"/><ellipse cx="48" cy="36" rx="9" ry="4" fill="#3f3a38"/>
-    <path d="M56 30q4-4 8 0l6 34q-10 6-20 0z" fill="#fff"/><ellipse cx="60" cy="72" rx="14" ry="10" fill="#fff"/><ellipse cx="60" cy="66" rx="5" ry="3.8" fill="#111"/>
-    <path d="M54 75q6 4 12 0" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/>
-    <g fill="#1b1b2a" stroke="#e8b931" stroke-width="1.8"><rect x="38" y="45" width="19" height="13" rx="5"/><rect x="63" y="45" width="19" height="13" rx="5"/></g>
-    <path d="M57 49q3-2 6 0" fill="none" stroke="#e8b931" stroke-width="1.8"/><path d="M41 48l5 0 M66 48l5 0" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+    <path d="M39 44L31 5 55 32z M81 44L89 5 65 32z" fill="#1c1a1a"/><path d="M40 38L35 14 49 32z M80 38L85 14 71 32z" fill="#8f4a1c"/><circle cx="84" cy="40" r="2.8" fill="#e8b931"/>
+    <ellipse cx="60" cy="52" rx="24" ry="24" fill="#1c1a1a"/><ellipse cx="60" cy="72" rx="14" ry="15" fill="#1c1a1a"/><ellipse cx="52" cy="35" rx="9" ry="4" fill="#3a3634"/>
+    <g fill="#b5651d"><ellipse cx="47" cy="41" rx="3.5" ry="2.5"/><ellipse cx="73" cy="41" rx="3.5" ry="2.5"/></g>
+    <path d="M47 64Q60 58 73 64Q72 84 60 86Q48 84 47 64z" fill="#b5651d"/><ellipse cx="60" cy="67" rx="5.5" ry="4" fill="#111"/>
+    <path d="M54 77q6 4 12 0" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+    <g fill="#1b1b2a" stroke="#e8b931" stroke-width="1.8"><rect x="38" y="46" width="19" height="13" rx="5"/><rect x="63" y="46" width="19" height="13" rx="5"/></g>
+    <path d="M57 50q3-2 6 0" fill="none" stroke="#e8b931" stroke-width="1.8"/><path d="M41 49l5 0 M66 49l5 0" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/>
     <path d="M47 89q13 16 26 0" fill="none" stroke="#e8b931" stroke-width="2.2"/><circle cx="60" cy="101" r="3.5" fill="#e8b931"/></svg>`,
 };
 
@@ -378,12 +383,12 @@ function walkIn() {
     let val = 40 + rand(0, 10);
     // First impressions, from each persona's known tastes.
     if (inv.id === 'tori') val += (prod.price <= 40 ? 8 : -4) + (prod.patent ? 8 : 0);
-    if (inv.id === 'dobie') val += prod.margin >= 50 ? 10 : prod.margin < 30 ? -10 : 0;
+    if (inv.id === 'shepherd') val += prod.margin >= 50 ? 10 : prod.margin < 30 ? -10 : 0;
     if (inv.id === 'cuban') val += prod.sales > 500000 ? 12 : -4;
     if (inv.id === 'poodle') val += prod.story ? 10 : 0;
     // Robark backs tech: a patent is a head start on the track.
     if (inv.id === 'robark') val += prod.patent ? 10 : -3;
-    if (inv.id === 'collie') val += (prod.margin >= 45 ? 6 : 0) + (prod.story ? 4 : 0);
+    if (inv.id === 'dobie') val += (prod.margin >= 45 ? 6 : 0) + (prod.story ? 4 : 0);
     if (ratio > 1.3) val -= Math.min(35, (ratio - 1.3) * 28);
     if (ratio < 0.8) val += 8;
     S.interest[inv.id] = clamp(Math.round(val), 5, 95);
@@ -454,7 +459,7 @@ function answer(qid, tag) {
   S.lines.push({ me: true, text: `@${invById[oq.asker].name} ${QS[cur.i].a[tag](prod)}` });
   for (const inv of INV) {
     let delta = inv.w[tag] * (inv.id === oq.asker ? 1 : 0.4) + rand(-3, 3);
-    if (inv.id === 'dobie' && tag === 'numbers' && prod.margin < 30) delta -= 12;
+    if (inv.id === 'shepherd' && tag === 'numbers' && prod.margin < 30) delta -= 12;
     if (inv.id === 'cuban' && tag === 'numbers' && prod.sales > 500000) delta += 6;
     if (!isIn(inv.id)) { winBack(inv, delta); continue; }
     S.interest[inv.id] = clamp(Math.round(S.interest[inv.id] + delta), 0, 100);
@@ -727,7 +732,7 @@ const groundWatcher = new ResizeObserver(placeGround);
 groundWatcher.observe($('#stage'));
 
 // Name colour per investor in the group chat, picked from each dog's own markings.
-const CHAT_COLORS = { tori: '#8a55b8', dobie: '#b33a2f', cuban: '#2a55b0', poodle: '#6a5f8a', collie: '#2f7d3a', robark: '#c2410c' };
+const CHAT_COLORS = { tori: '#8a55b8', shepherd: '#b33a2f', cuban: '#2a55b0', poodle: '#6a5f8a', dobie: '#2f7d3a', robark: '#c2410c' };
 // Crop each full-body sprite to its head for the round chat avatar.
 const avatar = (id) => SPRITES[id].replace('viewBox="0 0 120 120"', 'viewBox="22 8 76 76"');
 const CHAT_LIMIT = 80;
