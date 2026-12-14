@@ -178,7 +178,7 @@ const QUESTIONS_PER_PITCH = 5;
 const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
-const STATE_VERSION = 27;
+const STATE_VERSION = 28;
 // How much an investor who walked out has to like your later answers before they come back in.
 const COMEBACK_POINTS = 10;
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
@@ -677,7 +677,7 @@ function makeOffers() {
     }
     eq = Math.max(eq, S.ask.eq);
     // A royalty-friendly investor also offers a second version: less equity, plus a royalty until he's repaid.
-    S.offers.push({ id: inv.id, amt: S.ask.amt, eq, origEq: eq, royaltyEq: inv.royalty ? royaltyEquity(eq) : null, countered: false, gone: false });
+    S.offers.push({ id: inv.id, madeAt: Date.now(), amt: S.ask.amt, eq, origEq: eq, royaltyEq: inv.royalty ? royaltyEquity(eq) : null, countered: false, gone: false });
     const terms = eq === S.ask.eq ? `I'll give you exactly what you asked: ${fmt(S.ask.amt)} for ${eq}%` : `${fmt(S.ask.amt)}, but I want ${eq}%`;
     S.lines.push({ offer: inv.id, who: inv.name, text: inv.royalty ? `${terms}. Or I'm open to a royalty deal: ${fmt(S.ask.amt)} for just ${royaltyEquity(eq)}%, plus $1 a unit until I've made my money back.` : `${terms}.`, talk: inv.id });
   }
@@ -713,6 +713,7 @@ function counter(id, wantEq, why) {
   const chance = counterChance(inv, offer, wantEq, why);
   if (Math.random() < chance) {
     offer.eq = wantEq;
+    offer.madeAt = Date.now();
     if (offer.royaltyEq !== null) offer.royaltyEq = royaltyEquity(wantEq);
     S.lines.push({ offer: id, who: inv.name, text: pick(['Fine. You drive a hard bargain.', 'Deal on those terms. Don\'t make me regret it.', 'Okay. I respect the nerve.']) + ` ${fmt(offer.amt)} for ${wantEq}%.`, talk: id });
   } else {
@@ -761,6 +762,43 @@ function possibleDeals(prod) {
     const eq = Math.max(1, Math.round((S.ask.amt / (prod.fair * 1.25) + inv.greed) * 100));
     return { id: inv.id, amt: S.ask.amt, eq, royaltyEq: inv.royalty ? royaltyEquity(eq) : null };
   }).filter((deal) => deal.eq <= 55);
+}
+
+// An offer is firm for a short while; after that, accepting it is a request the investor may turn down.
+const OFFER_FIRM_SECONDS = 15;
+const STALE_LINES = ['Hold on. That was a while ago, and I\'ve had time to think.', 'You took your sweet time. The terms changed.', 'I\'ve been sitting here doing math. That offer\'s stale.'];
+
+// How likely an investor is to stand by an offer when you finally accept: it fades with age,
+// and an investor who likes you holds out longer.
+function holdChance(offer) {
+  const age = (Date.now() - offer.madeAt) / 1000;
+  const fade = Math.max(0, age - OFFER_FIRM_SECONDS) / 60;
+  const loyalty = (S.interest[offer.id] - 50) / 200;
+  return clamp(1 - fade + loyalty, 0.2, 1);
+}
+
+function tryAccept(id, withRoyalty) {
+  const offer = S.offers.find((off) => off.id === id);
+  if (!offer || offer.gone) return;
+  if (Math.random() < holdChance(offer)) { settle(id, withRoyalty); return; }
+  const inv = invById[id];
+  S.mark = S.lines.length;
+  S.lines.push({ me: true, text: `@${inv.name} I'll take your offer!` });
+  S.offerFor = null;
+  S.counterFor = null;
+  const newEq = offer.eq + Math.round(rand(3, 8));
+  // They still want in if they like you and the new price isn't silly; otherwise they walk.
+  if (S.interest[id] >= 55 && newEq <= 55) {
+    offer.eq = newEq;
+    if (offer.royaltyEq !== null) offer.royaltyEq = royaltyEquity(newEq);
+    offer.madeAt = Date.now();
+    S.lines.push({ offer: id, who: inv.name, text: `${pick(STALE_LINES)} I'll do ${fmt(offer.amt)} for ${newEq}% now. Take it or leave it.`, talk: id });
+  } else {
+    offer.gone = true;
+    S.interest[id] = 0;
+    S.lines.push({ who: inv.name, text: `${pick(STALE_LINES)} I'm out.`, talk: id });
+  }
+  render();
 }
 
 function settle(id, withRoyalty = false) {
@@ -1103,7 +1141,7 @@ const PANELS = {
         ${!off.gone && off.royaltyEq !== null ? `<div class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%, plus $1 a unit until he's repaid ${fmt(off.amt)}</div>` : ''}
         ${offerActions(off, false)}</div></div>`;
     }).join('');
-    return `<h2>The offers</h2><div class="hint">A bigger growth boost grows the company more, but every point of equity you give is value you don't keep. Every investor hears one counter. Back it with a reason that fits their values, or they walk.</div>
+    return `<h2>The offers</h2><div class="hint">A bigger growth boost grows the company more, but every point of equity you give is value you don't keep. Every investor hears one counter. Back it with a reason that fits their values, or they walk. Offers go stale: after about 15 seconds, an investor may rethink before agreeing.</div>
       ${cards}<div class="row"><button id="walkaway">Walk away with no deal</button></div>`;
   },
   result() {
@@ -1244,7 +1282,7 @@ $('#popup').addEventListener('click', (evt) => {
   const el = evt.target.closest('button, [data-close]');
   if (!el) return;
   if (el.dataset.a) answer(Number(el.dataset.q), el.dataset.a);
-  else if (el.dataset.accept) settle(el.dataset.accept, 'royalty' in el.dataset);
+  else if (el.dataset.accept) tryAccept(el.dataset.accept, 'royalty' in el.dataset);
   else if (el.dataset.counter) { S.counterFor = el.dataset.counter; render(); }
   else if (el.dataset.send) counter(el.dataset.send, Number($('#ceq').value), el.dataset.why);
   else if ('cancel' in el.dataset) { S.counterFor = null; render(); }
@@ -1281,7 +1319,7 @@ $('#panel').addEventListener('click', (evt) => {
   if (btn.id === 'walk') walkIn();
   else if (btn.id === 'hint') takeHint();
   else if (btn.dataset.q) toggleReplies(Number(btn.dataset.q), true);
-  else if (btn.dataset.accept) settle(btn.dataset.accept, 'royalty' in btn.dataset);
+  else if (btn.dataset.accept) tryAccept(btn.dataset.accept, 'royalty' in btn.dataset);
   else if (btn.dataset.counter) { S.counterFor = btn.dataset.counter; render(); }
   else if (btn.dataset.send) counter(btn.dataset.send, Number($('#ceq').value), btn.dataset.why);
   else if ('cancel' in btn.dataset) { S.counterFor = null; render(); }
