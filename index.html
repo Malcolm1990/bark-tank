@@ -147,7 +147,7 @@ const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
 const MAX_OPEN = 3;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
-const STATE_VERSION = 17;
+const STATE_VERSION = 18;
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
 const PATIENCE_PER_ANSWER = 2;
 const MIN_PATIENCE = 3;
@@ -712,7 +712,8 @@ const CHAT_COLORS = { tori: '#8a55b8', dobie: '#b33a2f', cuban: '#2a55b0', poodl
 const avatar = (id) => SPRITES[id].replace('viewBox="0 0 120 120"', 'viewBox="22 8 76 76"');
 const CHAT_LIMIT = 80;
 
-const timeLeft = (oq) => Math.max(0, oq.deadline - Date.now());
+// A question whose pop-up is open has a frozen clock (pausedLeft); otherwise it runs to its deadline.
+const timeLeft = (oq) => oq.pausedLeft ?? Math.max(0, oq.deadline - Date.now());
 const openById = (qid) => S.open.find((oq) => oq.qid === qid);
 // Questions that ran out of time but can still get a late answer until the offers start.
 const lateById = (qid) => S.late.find((lq) => lq.qid === qid);
@@ -797,7 +798,7 @@ const PANELS = {
       <h2>${title}</h2>
       <div class="waits">${rows}${lateRows}</div>
       ${allAsked && S.late.length ? '<div class="row"><button class="go" id="offersNow">Hear the offers</button></div>' : ''}
-      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) to pick your reply before its clock runs out. Missed one? You can still answer it late, but every investor will judge that answer. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
+      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: choosing it refills that investor's clock and pauses it until you answer. Missed one? You can still answer it late, but every investor will judge that answer. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
     </div>`;
   },
   offers() {
@@ -881,7 +882,7 @@ function renderPopup() {
       <div class="who"><span class="av">${avatar(inv.id)}</span>
         <div><b style="color:${CHAT_COLORS[inv.id]}">${inv.name}</b><span id="popq">${cur.text}</span></div>
         ${oq ? `<span class="big">${secsLeft(oq)}</span>` : ''}</div>
-      ${oq ? timerBar(oq) : '<p class="hint">You missed this one. Every investor will judge a late answer.</p>'}
+      ${oq ? `${timerBar(oq)}<p class="hint">⏸ Clock paused until you pick an answer.</p>` : '<p class="hint">You missed this one. Every investor will judge a late answer.</p>'}
       <div class="choices">${cur.tags.map((tag) => `<button data-a="${tag}" data-q="${q.qid}">${QS[cur.i].a[tag](S.product)}</button>`).join('')}</div>
     </div>`;
   if (isNew) $('#popup .choices button')?.focus();
@@ -889,7 +890,7 @@ function renderPopup() {
 
 function closePopup() {
   if (S.replyFor === null) return;
-  S.replyFor = null;
+  setReplyFor(null);
   render();
 }
 
@@ -959,9 +960,25 @@ function start(saved) {
 let ticker = null;
 
 // Opens one question's reply menu (closing any other). The chat bubble toggles; the panel row only opens.
+// Choosing a question refills its clock (once per question) and freezes it until you answer.
+// Closing the pop-up, or switching to another question, starts it running again from where it stopped.
+function setReplyFor(qid) {
+  const prev = S.replyFor !== null ? openById(S.replyFor) : null;
+  if (prev && prev.qid !== qid && prev.pausedLeft != null) {
+    prev.deadline = Date.now() + prev.pausedLeft;
+    prev.pausedLeft = null;
+  }
+  S.replyFor = qid;
+  const oq = qid !== null ? openById(qid) : null;
+  if (oq && oq.pausedLeft == null) {
+    oq.pausedLeft = oq.refilled ? timeLeft(oq) : oq.total;
+    oq.refilled = true;
+  }
+}
+
 function toggleReplies(qid, openOnly) {
   if (!openById(qid) && !lateById(qid)) return;
-  S.replyFor = S.replyFor === qid && !openOnly ? null : qid;
+  setReplyFor(S.replyFor === qid && !openOnly ? null : qid);
   // Opening a menu isn't a new chat event, so stop the latest bubbles re-animating.
   S.mark = S.lines.length;
   render();
@@ -972,7 +989,7 @@ function toggleReplies(qid, openOnly) {
 function tick() {
   if (S.phase !== 'pitch') return;
   const now = Date.now();
-  const overdue = S.open.filter((oq) => oq.deadline <= now);
+  const overdue = S.open.filter((oq) => oq.pausedLeft == null && oq.deadline <= now);
   if (overdue.length) { for (const oq of overdue) timeout(oq.qid); return; }
   if (S.asked < S.qs.length && S.open.length < MAX_OPEN && now >= S.nextAt) {
     S.mark = S.lines.length;
