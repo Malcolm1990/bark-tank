@@ -227,7 +227,7 @@ const INV = [
     out: ['I know a winner when I see one, and this isn\'t one. I\'m out.', 'I just can\'t see it on a shelf. I\'m out.'],
     back: ['Wait, now I can see it on a shelf. I\'m back in!', 'Okay, you won me over. I\'m back in.'] },
   // The tech and racing mogul: security software money, fast cars, loves tech edges and patents, average patience.
-  { id: 'robark', name: 'Robark', title: 'the Golden Retriever', boost: 1.75, greed: 0.02, outAt: 15, patience: 0, royalty: false,
+  { id: 'robark', name: 'Pawbert', title: 'the Golden Retriever', boost: 1.75, greed: 0.02, outAt: 15, patience: 0, royalty: false,
     w: { numbers: 12, vision: 12, story: 2, humble: 4 },
     up: ['Now that\'s a business with horsepower.', 'Fast and secure. My two favourite things.', 'You just shifted into top gear.'],
     down: ['You\'re idling. I need speed.', 'Where\'s the tech edge here?', 'That answer has a flat tyre.'],
@@ -304,7 +304,7 @@ const SPRITES = {
     <path d="M55 77q5 4 10 0" fill="none" stroke="#2a1a10" stroke-width="2" stroke-linecap="round"/>
     <g fill="none" stroke="#e8b931" stroke-width="2.4"><circle cx="35" cy="70" r="6"/><circle cx="85" cy="70" r="6"/></g>
     <g fill="#fffaf0" stroke="#d8cbb4" stroke-width=".8">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<circle cx="${45 + i * 5}" cy="${91 + Math.abs(i - 3) * -0.8}" r="2.6"/>`).join('')}</g></svg>`,
-  // Robark is a golden retriever in racing gear: helmet with the visor up, red racing suit with a checkered collar, and a glowing tech chip on the chest.
+  // Pawbert is a golden retriever in racing gear: helmet with the visor up, red racing suit with a checkered collar, and a glowing tech chip on the chest.
   robark: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="34" ry="5" fill="#00000030"/>
     <path d="M30 116Q30 92 44 87L76 87Q90 92 90 116Q60 124 30 116z" fill="#d7261e"/><path d="M38 100l10 16 M82 100l-10 16" stroke="#fff" stroke-width="4"/>
     <g>${Array.from({ length: 8 }, (_, i) => `<rect x="${44 + i * 4}" y="86" width="4" height="4" fill="${i % 2 ? '#111' : '#fff'}"/><rect x="${44 + i * 4}" y="90" width="4" height="4" fill="${i % 2 ? '#fff' : '#111'}"/>`).join('')}</g>
@@ -445,7 +445,7 @@ function walkIn() {
     if (inv.id === 'cuban') val += prod.sales > 500000 ? 12 : -4;
     // Barbara starts warier than the rest, whatever the product: she makes up her mind from how you answer.
     if (inv.id === 'poodle') val -= 3;
-    // Robark backs tech: a patent is a head start on the track.
+    // Pawbert backs tech: a patent is a head start on the track.
     if (inv.id === 'robark') val += prod.patent ? 10 : -3;
     if (inv.id === 'dobie') val += (prod.margin >= 45 ? 6 : 0) + (prod.story ? 4 : 0);
     // A founder-first investor cares half as much about the price tag.
