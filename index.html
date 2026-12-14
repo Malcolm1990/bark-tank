@@ -60,10 +60,6 @@ h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
 .bubble.ask.late{border-style:dashed;border-color:#9a8f80;box-shadow:none;opacity:.92}
 .bubble.ask.late small{color:#7a6f60}
 .bubble.ask small{display:block;margin-top:4px;font-size:13px;font-weight:800;color:var(--red)}
-.tbar{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}
-.tbar i{display:block;height:100%;background:var(--grass);transition:width .2s linear}
-.tbar.low i{background:var(--red)}
-.card .tbar{height:10px;margin:6px 0 10px}
 .waits{display:grid;gap:8px;margin:10px 0}
 .wait.late{border-style:dashed;opacity:.9}
 .wait.late .big{color:#7a6f60;font-size:18px}
@@ -79,7 +75,6 @@ h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
 .dialog .who .av{width:48px;height:48px}
 .dialog .who b{display:block;font-size:14px}
 .dialog .who #popq{font-size:18px;font-weight:700}
-.dialog .tbar{height:10px;margin:12px 0 4px}
 .choices{display:grid;gap:8px;margin-top:14px}
 .choices button{text-align:left;background:#fff;border:2px solid var(--grass);color:var(--grass2);border-radius:14px;padding:10px 14px}
 .choices button:hover{background:var(--grass);color:#fff}
@@ -745,15 +740,6 @@ const openById = (qid) => S.open.find((oq) => oq.qid === qid);
 // Questions that ran out of time but can still get a late answer until the offers start.
 const lateById = (qid) => S.late.find((lq) => lq.qid === qid);
 
-// The bar turns red in the last third of that investor's patience.
-const isLow = (oq, left) => left < oq.total / 3;
-
-// data-t ties each bar and countdown to its question, so tick() can update them in place.
-function timerBar(oq) {
-  const left = timeLeft(oq);
-  return `<span class="tbar${isLow(oq, left) ? ' low' : ''}" data-t="${oq.qid}"><i style="width:${(left / oq.total) * 100}%"></i></span>`;
-}
-const secsLeft = (oq) => `<span class="tleft" data-t="${oq.qid}">${Math.ceil(timeLeft(oq) / 1000)}s</span>`;
 
 function renderChatHead() {
   const inCount = S.phase === 'ask' || S.phase === 'end' ? INV.length : INV.filter((inv) => isIn(inv.id)).length;
@@ -774,7 +760,7 @@ function renderSay() {
     const oq = S.phase === 'pitch' && ln.qid ? openById(ln.qid) : null;
     if (oq) {
       // An open question is a button: tapping it opens the multiple-choice pop-up.
-      return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask" data-q="${oq.qid}" aria-haspopup="dialog">${name}${ln.text}<small>Tap to reply · ${secsLeft(oq)}</small>${timerBar(oq)}</button></div>`;
+      return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask" data-q="${oq.qid}" aria-haspopup="dialog">${name}${ln.text}<small>Tap to reply</small></button></div>`;
     }
     const lq = S.phase === 'pitch' && ln.qid ? lateById(ln.qid) : null;
     if (lq) {
@@ -813,7 +799,7 @@ const PANELS = {
     // Most urgent first, so the one about to run out is always at the top.
     const waiting = [...S.open].sort((a, b) => a.deadline - b.deadline);
     const rows = waiting.map((oq) => `<button class="wait" data-q="${oq.qid}"><span class="av">${avatar(oq.asker)}</span>
-      <span><b>${invById[oq.asker].name}</b>${S.qs[oq.qn].text}${timerBar(oq)}</span><span class="big">${secsLeft(oq)}</span></button>`).join('');
+      <span><b>${invById[oq.asker].name}</b>${S.qs[oq.qn].text}</span></button>`).join('');
     const lateRows = S.late.map((lq) => `<button class="wait late" data-q="${lq.qid}"><span class="av">${avatar(lq.asker)}</span>
       <span><b>${invById[lq.asker].name} · missed</b>${S.qs[lq.qn].text}</span><span class="big">late</span></button>`).join('');
     const allAsked = S.asked >= S.qs.length && !waiting.length;
@@ -890,7 +876,6 @@ const PANELS = {
 };
 
 // The multiple-choice replies for the question you tapped, as a pop-up over the game.
-// Its countdown reuses the same timer elements as the chat, so tick() keeps it live.
 let shownPopup = null;
 function renderPopup() {
   const qid = S.phase === 'pitch' ? S.replyFor : null;
@@ -908,8 +893,8 @@ function renderPopup() {
       <button class="x" data-close aria-label="Close">✕</button>
       <div class="who"><span class="av">${avatar(inv.id)}</span>
         <div><b style="color:${CHAT_COLORS[inv.id]}">${inv.name}</b><span id="popq">${cur.text}</span></div>
-        ${oq ? `<span class="big">${secsLeft(oq)}</span>` : ''}</div>
-      ${oq ? `${timerBar(oq)}<p class="hint">⏸ Clock paused until you pick an answer.</p>` : '<p class="hint">You missed this one. Every investor will judge a late answer.</p>'}
+        </div>
+      ${oq ? `<p class="hint">⏸ Clock paused until you pick an answer.</p>` : '<p class="hint">You missed this one. Every investor will judge a late answer.</p>'}
       <div class="choices">${cur.tags.map((tag) => `<button data-a="${tag}" data-q="${q.qid}">${QS[cur.i].a[tag](S.product)}</button>`).join('')}</div>
     </div>`;
   if (isNew) $('#popup .choices button')?.focus();
@@ -1011,8 +996,8 @@ function toggleReplies(qid, openOnly) {
   render();
 }
 
-// Runs the pitch clock: times out overdue questions, lands new ones, and updates countdowns in place
-// (no full re-render unless something changed, so an open reply menu stays put).
+// Runs the pitch clock: times out overdue questions and lands new ones. The clocks are hidden on purpose:
+// players only see each investor's rough patience, so they have to feel the time pass.
 function tick() {
   if (S.phase !== 'pitch') return;
   const now = Date.now();
@@ -1022,14 +1007,6 @@ function tick() {
     S.mark = S.lines.length;
     if (askNext()) { render(); return; }
     S.nextAt = now + 1000;
-  }
-  for (const oq of S.open) {
-    const left = timeLeft(oq);
-    for (const bar of document.querySelectorAll(`.tbar[data-t="${oq.qid}"]`)) {
-      bar.firstElementChild.style.width = `${(left / oq.total) * 100}%`;
-      bar.classList.toggle('low', isLow(oq, left));
-    }
-    for (const el of document.querySelectorAll(`.tleft[data-t="${oq.qid}"]`)) el.textContent = `${Math.ceil(left / 1000)}s`;
   }
 }
 window.claude?.hot?.snapshot?.(() => S);
