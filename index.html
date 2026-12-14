@@ -248,7 +248,7 @@ const QS = [
     vision: () => 'They\'re slow. By the time they notice, we\'ll own the shelf.',
     story: () => 'Because they don\'t love this problem the way I do.',
     humble: () => 'They might. That\'s part of why I\'m standing here.' } },
-  { q: ['Why do you need our money specifically?', 'What exactly will you spend this money on?', 'Why not just get a bank loan?', 'If I write this cheque, where does it go?', 'Why come to the tank instead of growing slowly?'], a: {
+  { q: ['Why do you need our money specifically?', 'What exactly will you spend this money on?', 'Why not just get a bank loan?', 'If I write this check, where does it go?', 'Why come to the tank instead of growing slowly?'], a: {
     numbers: () => `${fmt(S.ask.amt)} funds our first big run: 40% inventory, 35% retail placement, 25% hires.`,
     vision: () => 'With you behind it, this is a household name in a year.',
     story: () => 'You built something from nothing. That\'s my story too.',
@@ -560,9 +560,16 @@ function answerPlea(qid) {
   const inv = invById[pl.id];
   S.mark = S.lines.length;
   S.lines.push({ me: true, text: `@${inv.name} ${pl.thanks}` });
-  for (const other of INV) if (isIn(other.id)) S.interest[other.id] = clamp(S.interest[other.id] + 2, 0, 100);
-  winBack(inv, rand(5, 8));
   if (!isIn(inv.id)) S.lines.push({ who: inv.name, text: pick(GRACIOUS_REPLIES), talk: inv.id });
+  // Acknowledging a walk-out earns respect from the whole tank: everyone still in warms up and
+  // gets a bit more patient, and the one who left moves closer to coming back.
+  for (const other of INV) {
+    if (other.id === inv.id || !isIn(other.id)) continue;
+    S.interest[other.id] = clamp(S.interest[other.id] + 5, 0, 100);
+    S.mood[other.id] = (S.mood[other.id] ?? 0) + 1;
+  }
+  S.lines.push({ who: 'Host', text: 'The whole tank respects that.', sys: true });
+  winBack(inv, rand(5, 8));
   afterResponse();
 }
 
