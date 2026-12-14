@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bark Tank</title>
+<meta name="claude:search" content="A pitch-the-investors game set in a sunny dog park. You get a product, set your ask (cash for equity), answer overlapping questions in a group chat by tapping an investor's message and picking a reply, with six dog investors (a chihuahua, a doberman, a giant mastiff, a golden retriever, a border collie and a racing greyhound), before the timer runs out, then accept, counter or walk away from their offers. Five pitches make a season, scored by the value of the stake you keep. Similar to business reality-show pitch games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* A daytime dog park: one fixed light palette in both themes. */
+:root{color-scheme:light;--bg:#fbfdf7;--grass:#3f9b4a;--grass2:#2f7d3a;--sky:#bfe6ff;--red:#e2463b;--ink:#2d2418;--dim:#6b5f50;--card:#fff;--line:#e6dfd2;--tan:#f6ecda}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:17px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit}
+header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between;padding:14px max(4vw,16px);background:var(--grass);color:#fff}
+h1,h2,.big{font-family:"Lilita One",Impact,sans-serif;font-weight:400;letter-spacing:.5px}
+h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
+.stats{display:flex;gap:20px;flex-wrap:wrap}
+.stat b{display:block;font-size:20px;font-weight:800}
+.stat span{font-size:13px;opacity:.85}
+#stage{position:relative;overflow:hidden;padding:28px max(4vw,16px) 0;background:linear-gradient(180deg,#8fd3ff 0,var(--sky) var(--ground,62%),#7cc96f var(--ground,62%),var(--grass) 100%)}
+#stage::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 90% 16%,#ffe07a 0 30px,#fff3b8 31px 40px,transparent 41px),radial-gradient(ellipse 60px 18px at 14% 18%,#fff 98%,transparent),radial-gradient(ellipse 40px 14px at 20% 12%,#fff 98%,transparent),radial-gradient(ellipse 50px 15px at 62% 10%,#fff 98%,transparent)}
+.seats{position:relative;display:grid;align-items:end;row-gap:4px;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,2vw,24px);max-width:1000px;margin:0 auto}
+.seat{text-align:center;transition:opacity .3s,transform .3s}
+.seat.txt{align-self:start}
+.seat svg{width:100%;max-width:150px;height:auto;display:block;margin:0 auto}
+/* Bark Cuban towers over the panel: on the far left, his drawing spills rightward past his seat so the stage edge never clips him. */
+.seat.huge svg{width:135%;max-width:200px;margin-left:-6%}
+.seat.talk svg{animation:bob .5s ease-in-out 2}
+@keyframes bob{50%{transform:translateY(-8px) rotate(-3deg)}}
+.seat.out{opacity:.4;filter:grayscale(1)}
+.seat .nm{font-weight:800;font-size:clamp(14px,1.8vw,17px);color:#fff;text-shadow:0 1px 2px #1d4d22}
+.seat .pt .calm{color:#fff6a8}
+.seat .pt .cross{color:#ffc2b8}
+.seat .pt{font-size:13px;font-weight:800;color:#fff;text-shadow:0 1px 2px #1d4d22}
+.seat .tt{font-size:13px;color:#eaf7e6;text-shadow:0 1px 2px #1d4d22}
+.meter{height:10px;border-radius:5px;background:rgba(0,0,0,.25);margin:6px auto 0;max-width:120px;overflow:hidden}
+.meter i{display:block;height:100%;background:#fff;transition:width .4s}
+.meter i.hot{background:#ffd23f}
+.fence{position:relative;height:46px;margin:14px calc(-1*max(4vw,16px)) 0;background:linear-gradient(transparent 14px,#fff 14px 22px,transparent 22px 32px,#fff 32px 40px,transparent 40px),repeating-linear-gradient(90deg,transparent 0 10px,#fff 10px 30px,transparent 30px 46px);border-bottom:6px solid var(--grass2)}
+#chat{max-width:1000px;margin:16px auto 0;padding:0 max(4vw,16px)}
+.chatbox{background:#fff;border:2px solid var(--line);border-radius:18px;overflow:hidden}
+.chathead{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--tan);border-bottom:2px solid var(--line)}
+.chathead small{display:block;font-size:13px;color:var(--dim)}
+.avs{display:flex;flex:none}
+.avs span{width:32px;height:32px;border-radius:50%;background:#fff;border:2px solid var(--tan);overflow:hidden;margin-left:-10px}
+.avs span:first-child{margin-left:0}
+.avs svg,.av svg{width:100%;height:100%;display:block}
+#say{height:clamp(240px,38vh,380px);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px;background:#eef5e8}
+.msg{display:flex;gap:8px;align-items:flex-end;max-width:85%}
+.av{flex:none;width:36px;height:36px;border-radius:50%;background:#fff;border:2px solid var(--line);overflow:hidden}
+.bubble{background:#fff;border-radius:16px 16px 16px 4px;padding:8px 12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.bubble b{display:block;font-size:13px}
+.msg.me{align-self:flex-end}
+.msg.me .bubble{background:var(--grass);color:#fff;border-radius:16px 16px 4px 16px}
+#say .sys{align-self:center;margin:4px 0;font-size:13px;color:var(--dim);background:#dfe9d6;border-radius:12px;padding:3px 12px;text-align:center}
+.bubble.ask{min-height:0;text-align:left;font-weight:400;color:var(--ink);border:2px solid var(--red);box-shadow:0 0 0 4px rgba(226,70,59,.15)}
+.bubble.ask.late{border-style:dashed;border-color:#9a8f80;box-shadow:none;opacity:.92}
+.bubble.ask.late small{color:#7a6f60}
+.bubble.ask small{display:block;margin-top:4px;font-size:13px;font-weight:800;color:var(--red)}
+.tbar{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}
+.tbar i{display:block;height:100%;background:var(--grass);transition:width .2s linear}
+.tbar.low i{background:var(--red)}
+.card .tbar{height:10px;margin:6px 0 10px}
+.waits{display:grid;gap:8px;margin:10px 0}
+.wait.late{border-style:dashed;opacity:.9}
+.wait.late .big{color:#7a6f60;font-size:18px}
+.wait{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;font-weight:400;background:var(--tan);border-color:var(--line);padding:10px 14px}
+.wait b{display:block}
+.wait .big{font-size:28px}
+.replies{align-self:flex-end;display:grid;gap:6px;width:min(85%,560px)}
+.replies span{font-size:13px;color:var(--dim);text-align:right}
+.replies button{text-align:left;background:#fff;border:2px solid var(--grass);color:var(--grass2);border-radius:16px 16px 4px 16px;padding:8px 14px}
+.replies button:hover{background:var(--grass);color:#fff}
+.new{animation:pop .25s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}}
+main{max-width:1000px;margin:0 auto;padding:12px max(4vw,16px) 40px}
+h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:8px 0 6px;color:var(--ink)}
+.card{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:18px;margin:12px 0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:12px 0 0}
+.facts div{background:var(--tan);border-radius:12px;padding:10px 12px}
+.facts b{display:block;font-size:20px;font-weight:800}
+.facts span{font-size:13px;color:var(--dim)}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input[type=range]{width:100%;height:44px;accent-color:var(--red)}
+.big{font-size:clamp(28px,4vw,42px);color:var(--red);line-height:1.1}
+.hint{font-size:14px;color:var(--dim)}
+button{min-height:44px;padding:10px 18px;border-radius:12px;border:2px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer;font-weight:600}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:800}
+button:hover{filter:brightness(1.06)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline-offset:2px}
+.answers{display:grid;gap:10px;margin-top:12px}
+.answers button{text-align:left;border-color:var(--line);background:var(--tan);padding:12px 16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.offer{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}
+.offer svg{width:80px;height:80px}
+.offer.gone{opacity:.45}
+.dots{display:flex;gap:6px;margin:4px 0}
+.dots i{width:12px;height:12px;border-radius:50%;background:var(--line)}
+.dots i.on{background:var(--red)}
+.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:20px;background:var(--tan);margin-left:6px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:520px){.seats{column-gap:2px}.seat .tt{display:none}.seat .nm{font-size:10.5px;line-height:1.2;hyphens:auto;overflow-wrap:break-word}.seat .pt{font-size:11px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bark Tank</h1>
+  <div class="stats" id="stats"></div>
+</header>
+<section id="stage"><div class="seats" id="seats"></div><div class="fence"></div></section>
+<section id="chat"><div class="chatbox"><div class="chathead" id="chathead"></div><div id="say" aria-live="polite"></div></div></section>
+<main id="panel"></main>
+
+<script>
+{
+const $ = (sel) => document.querySelector(sel);
+const rand = (min, max) => min + Math.random() * (max - min);
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const clamp = (val, lo, hi) => Math.max(lo, Math.min(hi, val));
+const fmt = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 2)}M` : `$${Math.round(n / 1e3)}k`;
+const ROUNDS = 5;
+const QUESTIONS_PER_PITCH = 5;
+// Questions overlap: a new one lands this many seconds after the last, up to MAX_OPEN waiting at once.
+const NEXT_QUESTION_MIN = 4;
+const NEXT_QUESTION_MAX = 8;
+const MAX_OPEN = 3;
+// Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
+const STATE_VERSION = 14;
+// Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
+const PATIENCE_PER_ANSWER = 2;
+const MIN_PATIENCE = 3;
+// Average seconds an investor waits for an answer. Each investor's `patience` is an offset from this,
+// and the offsets add up to zero, so the whole panel always averages exactly this many seconds.
+const AVERAGE_PATIENCE = 12;
+
+// Each dog plays the public persona of one kind of reality-show investor (original names and lines, no real people).
+// Weights drive the interest meters; outAt is how low interest can sink before they quit;
+// patience is how many seconds they'll wait for your reply before getting annoyed.
+const INV = [
+  // The massive, loud, fearless tech billionaire: hates being sold to, says "sales fix everything", quits fast.
+  { id: 'cuban', name: 'Bark Cuban', title: 'the Mastiff', boost: 1.8, greed: 0, outAt: 25, patience: -4, royalty: false,
+    w: { numbers: 10, vision: -12, story: -6, humble: 14 },
+    up: ['Sales fix everything. Keep going.', 'Straight answer. I respect that.', 'You know your business. That matters.'],
+    down: ['Don\'t sell me. Tell me.', 'That\'s a pitch, not an answer.', 'Hype is just noise to me.'],
+    out: ['I\'ve heard enough. I\'m out.', 'You\'re not ready, and I don\'t wait. I\'m out.'] },
+  // The warm bet-on-the-founder one: backs grit and heart over spreadsheets.
+  { id: 'golden', name: 'Barbara Pawcoran', title: 'the Golden Retriever', boost: 1.6, greed: -0.03, outAt: 15, patience: 7, royalty: false,
+    w: { numbers: -2, vision: 4, story: 18, humble: 10 },
+    up: ['I bet on the person, and I like this person.', 'Oh, my tail is wagging.', 'You\'ve got grit. I can smell it.'],
+    down: ['I don\'t feel your fire yet.', 'Where\'s the person behind this?', 'You sound like a spreadsheet, dear.'],
+    out: ['My gut says no, and my gut is never wrong. I\'m out.', 'I don\'t feel the connection. I\'m out.'] },
+  // The wise, cold, money-first elder: royalties, margins, no feelings, brutal one-liners.
+  { id: 'dobie', name: 'Mr. Woofderful', title: 'the Doberman', boost: 1.7, greed: 0.03, outAt: 15, patience: -2, royalty: true, // open to royalty deals as an alternative
+    w: { numbers: 16, vision: 6, story: -10, humble: -6 },
+    up: ['In all my dog years I\'ve learned one thing: margins. Yours are lovely.', 'Ah, numbers. The only thing older and wiser than me.', 'Good. Now you\'re talking like an old dog who knows a few tricks.'],
+    down: ['I\'ve buried more businesses than bones, pup, and that answer smells like one.', 'Money doesn\'t care about your feelings, pup.', 'Spare an old dog the bedtime story. What are the margins?'],
+    out: ['I\'ve seen a thousand pitches like this one, pup. I\'m out.', 'You\'re a hobby, not a business. I\'m out.'] },
+  // The polished retail queen: knows in seconds if a product will sell on live TV; loves cheap, patented, mass-market gadgets.
+  { id: 'tori', name: 'Tori Greiner', title: 'the Chihuahua', boost: 1.9, greed: 0, outAt: 15, patience: 2, royalty: false,
+    w: { numbers: 10, vision: 0, story: 6, humble: 8 },
+    up: ['Oh, I can see this flying off the shelves.', 'That\'s a winner. I can feel it.', 'Customers would get this in three seconds. I love that.'],
+    down: ['Hmm. Would anyone pick this up in a store?', 'I\'m not sure this sells itself.', 'That doesn\'t sound like a mass-market product.'],
+    out: ['I know a winner when I see one, and this isn\'t one. I\'m out.', 'I just can\'t see it on a shelf. I\'m out.'] },
+  // The branding and licensing hustler: brand, hard work, and knowing your numbers.
+  { id: 'collie', name: 'Daymond Bone', title: 'the Border Collie', boost: 1.7, greed: 0.04, outAt: 15, patience: 0, royalty: false,
+    w: { numbers: 12, vision: 10, story: 4, humble: 2 },
+    up: ['That\'s a brand talking. I like it.', 'Now that\'s hustle.', 'People don\'t buy products, they buy brands. You get it.'],
+    down: ['Where\'s the brand in that?', 'Nobody outworks a founder who knows their numbers. Do you?', 'You\'re wandering off the trail.'],
+    out: ['There\'s no brand here yet. I\'m out.', 'I can\'t herd this into a business. I\'m out.'] },
+  // The tech and racing mogul: security software money, fast cars, loves tech edges and patents, little patience.
+  { id: 'robark', name: 'Robark', title: 'the Greyhound', boost: 1.75, greed: 0.02, outAt: 15, patience: -3, royalty: false,
+    w: { numbers: 12, vision: 12, story: 2, humble: 4 },
+    up: ['Now that\'s a business with horsepower.', 'Fast and secure. My two favourite things.', 'You just shifted into top gear.'],
+    down: ['You\'re idling. I need speed.', 'Where\'s the tech edge here?', 'That answer has a flat tyre.'],
+    out: ['This won\'t make it past the first lap. I\'m out.', 'Too slow off the starting line. I\'m out.'] },
+];
+for (const inv of INV) inv.patience = Math.max(3, AVERAGE_PATIENCE + inv.patience);
+const invById = Object.fromEntries(INV.map((inv) => [inv.id, inv]));
+
+// A mix of dog products and everyday ones: the investors are dogs, the pitches can be anything.
+const PRODUCTS = [
+  ['PupPod', 'A dog bowl that rinses itself every night.', 1, 0, 'My vet showed me what grows in a dirty bowl. I haven\'t slept since.'],
+  ['Drool Guard', 'A washable bib that catches slobber before it reaches the couch.', 1, 0, 'My Saint Bernard ruined two sofas in one summer.'],
+  ['Bark Bites', 'Sweet-potato dog chews made from one ingredient.', 0, 1, 'My grandmother baked these for her farm dogs. This is her recipe.'],
+  ['Toy Hospital', 'Mail us a destroyed plush toy, get it back stitched in a week.', 0, 1, 'My dog\'s favourite toy fell apart and she waited by the door for days.'],
+  ['Hush Collar', 'A soft collar that calms anxious barking with a gentle hum.', 1, 1, 'My rescue barked all night for a year. The neighbours left notes.'],
+  ['Drizzle Doormat', 'A doormat with a quiet fan that dries boots before they reach the hallway.', 1, 0, 'I ruined three rugs in one rainy October.'],
+  ['Crumb Cannon', 'A palm-sized vacuum built for car seats and cup holders.', 0, 0, 'Three kids, one minivan, infinite crackers.'],
+  ['Glow Laces', 'Rechargeable LED shoelaces for night runners.', 0, 1, 'A driver almost hit my brother on an evening run. I wanted him seen.'],
+  ['Sourdough Sitter', 'A smart jar that tells you when your starter is hungry.', 1, 0, 'I killed eleven starters during lockdown. Number twelve got a sensor.'],
+  ['Nap Nest', 'A fold-flat desk pillow that hides a white-noise speaker.', 0, 1, 'I was a night-shift nurse grabbing naps in a supply closet.'],
+  ['Fizzy Kelp', 'Sparkling kelp soda with zero sugar.', 0, 1, 'My grandmother harvested kelp on our island. This is her recipe, fizzed.'],
+  ['Mend Mail', 'Mail us torn clothes, get them back repaired in a week.', 0, 1, 'I hated throwing out a jacket my dad gave me over one broken zip.'],
+  ['Spice Shot', 'Single-dose spice pods that click into any grinder.', 1, 0, 'I was a line cook who wasted a fortune in stale spices.'],
+  ['Pocket Greenhouse', 'A window-sized greenhouse for apartment herbs.', 0, 1, 'I grew up on a farm and moved to a fourth-floor walk-up.'],
+];
+
+const QS = [
+  // Each question has several phrasings; one is picked at random every time it's asked.
+  { q: ['Walk me through your sales.', 'So how much have you actually sold?', 'Talk to me about revenue. Real numbers.', 'Who is buying this, and how many of them?', 'Sales. Let\'s hear them.'], a: {
+    numbers: (p) => `${fmt(p.sales)} in ${p.years} year${p.years > 1 ? 's' : ''}, about ${Math.round(p.sales / p.price / 100) * 100} units sold.`,
+    vision: () => 'Those numbers are about to look tiny. We\'re one viral video from the moon.',
+    story: () => 'Every order ships with a handwritten note, and customers write back.',
+    humble: () => 'Smaller than I\'d like. I\'ll show you exactly where each sale comes from.' } },
+  { q: ['What does it cost to make, and what do you sell it for?', 'What are your margins like?', 'Break down the cost of one unit for me.', 'How much do you make on every sale?', 'Cost to make, price on the shelf. Go.'], a: {
+    numbers: (p) => `It costs $${p.cost} landed and sells for $${p.price}. That's a ${p.margin}% margin.`,
+    vision: () => 'Costs collapse the moment we go big. Scale fixes everything.',
+    story: () => 'My family packs every box, so I\'ve honestly never priced our labor.',
+    humble: () => 'I\'m still learning landed cost. That\'s an area I need help with.' } },
+  { q: ['Why hasn\'t a big company crushed you already?', 'What stops someone from copying this tomorrow?', 'What happens when a giant brand knocks this off?', 'Where\'s your moat? What protects you?', 'I could make this myself for half the price. Why shouldn\'t I?'], a: {
+    numbers: (p) => p.patent ? 'We hold a utility patent, and 38% of customers reorder.' : '38% of customers reorder. They can copy a product, not loyalty.',
+    vision: () => 'They\'re slow. By the time they notice, we\'ll own the shelf.',
+    story: () => 'Because they don\'t love this problem the way I do.',
+    humble: () => 'They might. That\'s part of why I\'m standing here.' } },
+  { q: ['Why do you need our money specifically?', 'What exactly will you spend this money on?', 'Why not just get a bank loan?', 'If I write this cheque, where does it go?', 'Why come to the tank instead of growing slowly?'], a: {
+    numbers: () => `${fmt(S.ask.amt)} funds our first big run: 40% inventory, 35% retail placement, 25% hires.`,
+    vision: () => 'With you behind it, this is a household name in a year.',
+    story: () => 'You built something from nothing. That\'s my story too.',
+    humble: () => 'Money\'s only half of it. I need someone who has done retail before.' } },
+  { q: ['How did you come up with this?', 'Where did this idea come from?', 'What made you start this company?', 'Tell me the origin story.', 'Why you? Why this?'], a: {
+    numbers: () => 'I surveyed 600 people about the problem before building anything.',
+    vision: () => 'I spotted a hole in a billion-dollar market and jumped in.',
+    story: (p) => p.origin,
+    humble: () => 'By accident. I built one for myself and friends kept asking.' } },
+  { q: ['What happens if this fails?', 'What\'s your plan B?', 'Say we walk away today. Then what?', 'How long can you last without a deal?', 'What keeps you up at night about this business?'], a: {
+    numbers: () => 'I have nine months of runway even with no deal today.',
+    vision: () => 'It won\'t. I don\'t plan for failure.',
+    story: () => 'Then I failed at something I believe in. I\'d do it again.',
+    humble: () => 'Then I learn, and I pay back everyone who backed me.' } },
+];
+
+// --- Sprites: one front-facing SVG dog per investor, lit from the top left ---
+const SPRITES = {
+  // Tori is a polished cream chihuahua: big ears, red bow, smart glasses and a pearl necklace.
+  tori: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="28" ry="5" fill="#00000030"/>
+    <ellipse cx="60" cy="104" rx="22" ry="12" fill="#ecdfc6"/>
+    <path d="M42 50L12 12 56 34z M78 50L108 12 64 34z" fill="#ecdfc6"/><path d="M40 44L20 20 52 36z M80 44L100 20 68 36z" fill="#f6c2c8"/>
+    <circle cx="60" cy="58" r="26" fill="#f6eedd"/><ellipse cx="50" cy="42" rx="10" ry="5" fill="#fffaf0"/>
+    <path d="M64 30l12-8 1 13z M64 30l-1-13 12 6z" fill="#e2463b"/><circle cx="66" cy="29" r="3.5" fill="#b8322a"/>
+    <ellipse cx="60" cy="73" rx="12" ry="8" fill="#fffaf2"/><ellipse cx="60" cy="69" rx="4" ry="3" fill="#2a1a10"/>
+    <g fill="#2a1a10"><circle cx="48" cy="57" r="5.5"/><circle cx="72" cy="57" r="5.5"/></g><g fill="#fff"><circle cx="49.8" cy="55.2" r="1.9"/><circle cx="73.8" cy="55.2" r="1.9"/></g>
+    <g fill="none" stroke="#8a55b8" stroke-width="2.2"><rect x="38" y="49" width="20" height="15" rx="6"/><rect x="62" y="49" width="20" height="15" rx="6"/><path d="M58 55q2-2 4 0"/></g>
+    <path d="M55 77q5 4 10 0" fill="none" stroke="#2a1a10" stroke-width="2" stroke-linecap="round"/>
+    <g fill="#fffaf0" stroke="#d8cbb4" stroke-width=".8">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<circle cx="${45 + i * 5}" cy="${91 + Math.abs(i - 3) * -0.8}" r="2.6"/>`).join('')}</g></svg>`,
+  // Robark is a sleek grey greyhound: racing helmet with the visor up, red racing suit with a checkered collar, and a glowing tech chip on the chest.
+  robark: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="34" ry="5" fill="#00000030"/>
+    <path d="M30 116Q30 92 44 87L76 87Q90 92 90 116Q60 124 30 116z" fill="#d7261e"/><path d="M38 100l10 16 M82 100l-10 16" stroke="#fff" stroke-width="4"/>
+    <g>${Array.from({ length: 8 }, (_, i) => `<rect x="${44 + i * 4}" y="86" width="4" height="4" fill="${i % 2 ? '#111' : '#fff'}"/><rect x="${44 + i * 4}" y="90" width="4" height="4" fill="${i % 2 ? '#fff' : '#111'}"/>`).join('')}</g>
+    <rect x="66" y="99" width="12" height="9" rx="2" fill="#0b1b2b"/><path d="M68 103.5h8 M72 100v7" stroke="#38e1ff" stroke-width="1.5"/>
+    <path d="M42 40Q30 42 30 58L42 52z M78 40Q90 42 90 58L78 52z" fill="#8a8f98"/>
+    <path d="M60 22C78 22 82 40 80 52C78 66 68 82 60 84C52 82 42 66 40 52C38 40 42 22 60 22z" fill="#a9aeb6"/><ellipse cx="52" cy="40" rx="8" ry="5" fill="#c9ced5"/>
+    <path d="M60 50C66 50 68 70 64 82L56 82C52 70 54 50 60 50z" fill="#e6e8eb"/><ellipse cx="60" cy="80" rx="5" ry="3.5" fill="#111"/>
+    <g fill="#1a1a1a"><ellipse cx="50" cy="52" rx="3.6" ry="3"/><ellipse cx="70" cy="52" rx="3.6" ry="3"/></g><g fill="#fff"><circle cx="51" cy="51" r="1.2"/><circle cx="71" cy="51" r="1.2"/></g>
+    <path d="M38 34Q40 10 60 10Q80 10 82 34Q60 26 38 34z" fill="#111"/><path d="M44 18Q60 12 76 18" fill="none" stroke="#38e1ff" stroke-width="3"/>
+    <path d="M40 34Q60 24 80 34L79 39Q60 30 41 39z" fill="#3a3f47"/><path d="M42 35.5Q60 27 78 35.5" fill="none" stroke="#38e1ff" stroke-width="1.2" opacity=".8"/></svg>`,
+  // Mr. Woofderful is the wise elder: grey muzzle and bushy brows, heavy-lidded eyes, half-moon specs, dark suit and red tie.
+  dobie: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="36" ry="5" fill="#00000030"/>
+    <ellipse cx="60" cy="102" rx="30" ry="14" fill="#23232b"/><path d="M48 89l12 15 12-15z" fill="#fff"/>
+    <path d="M57 92h6l-1 4 3 9-5 4-5-4 3-9z" fill="#e2463b"/><path d="M44 90l16 18 M76 90l-16 18" stroke="#3a3a46" stroke-width="5" stroke-linecap="round"/>
+    <path d="M38 44L30 6 54 32z M82 44L90 6 66 32z" fill="#2e2a2d"/><path d="M38 38L33 14 48 32z M82 38L87 14 72 32z" fill="#8a7d78"/>
+    <ellipse cx="60" cy="52" rx="24" ry="24" fill="#2e2a2d"/><ellipse cx="60" cy="74" rx="14" ry="16" fill="#2e2a2d"/><ellipse cx="60" cy="33" rx="12" ry="5" fill="#6e676a"/>
+    <ellipse cx="60" cy="80" rx="12" ry="10" fill="#b9b4b2"/><ellipse cx="60" cy="71" rx="9" ry="6" fill="#8d8789"/><path d="M55 88q5 6 10 0" fill="#d8d4d2"/>
+    <g fill="#fff"><circle cx="50" cy="55" r="4.5"/><circle cx="70" cy="55" r="4.5"/></g><g fill="#111"><circle cx="50" cy="56.5" r="2.5"/><circle cx="70" cy="56.5" r="2.5"/></g>
+    <path d="M45.5 55.5a4.5 4.5 0 0 1 9 0z M65.5 55.5a4.5 4.5 0 0 1 9 0z" fill="#2e2a2d"/>
+    <ellipse cx="48" cy="47" rx="8" ry="3.5" fill="#e3dfdd" transform="rotate(-12 48 47)"/><ellipse cx="72" cy="47" rx="8" ry="3.5" fill="#e3dfdd" transform="rotate(12 72 47)"/>
+    <path d="M43 60h14a7 5 0 0 1-14 0z M63 60h14a7 5 0 0 1-14 0z" fill="rgba(255,255,255,.18)" stroke="#d4a72c" stroke-width="1.8"/><path d="M57 60q3-2 6 0" fill="none" stroke="#d4a72c" stroke-width="1.8"/>
+    <ellipse cx="60" cy="70" rx="6" ry="4" fill="#111"/><path d="M53 82q7 5 14 0" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>`,
+  // Bark Cuban is a massive fawn Mastiff: broad wrinkled head, short black-masked muzzle, heavy jowls,
+  // in a blue-and-white basketball jersey (no team) and a sweatband.
+  cuban: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="115" rx="48" ry="5" fill="#00000030"/>
+    <ellipse cx="60" cy="104" rx="44" ry="18" fill="#c99a5b"/>
+    <path d="M18 116Q18 92 34 86L44 86Q60 101 76 86L86 86Q102 92 102 116Q60 126 18 116z" fill="#1d5fd1"/>
+    <path d="M44 86Q60 101 76 86 M34 86Q20 92 19 110 M86 86Q100 92 101 110" fill="none" stroke="#fff" stroke-width="2.5"/>
+    <text x="60" y="116" text-anchor="middle" font-family="Lilita One,Impact,sans-serif" font-size="16" fill="#fff" stroke="#0d3a8a" stroke-width=".8">11</text>
+    <path d="M34 24Q16 26 18 52Q26 50 34 40z M86 24Q104 26 102 52Q94 50 86 40z" fill="#5a4030"/>
+    <ellipse cx="60" cy="46" rx="32" ry="29" fill="#d4a766"/><ellipse cx="48" cy="28" rx="12" ry="5" fill="#e3bd82"/>
+    <path d="M50 33q10-4 20 0 M48 38q12-4 24 0" fill="none" stroke="#a87a40" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M36 58Q34 84 50 86L70 86Q86 84 84 58Q60 50 36 58z" fill="#2a221e"/>
+    <ellipse cx="47" cy="47" rx="8" ry="6.5" fill="#4a3a2c"/><ellipse cx="73" cy="47" rx="8" ry="6.5" fill="#4a3a2c"/>
+    <g fill="#140f0c"><circle cx="47" cy="47" r="3.8"/><circle cx="73" cy="47" r="3.8"/></g><g fill="#fff"><circle cx="48.3" cy="45.7" r="1.3"/><circle cx="74.3" cy="45.7" r="1.3"/></g>
+    <ellipse cx="60" cy="62" rx="9" ry="5.5" fill="#0d0a08"/><ellipse cx="58" cy="60.5" rx="2.6" ry="1.4" fill="#4a3a2c"/>
+    <path d="M60 67v6 M42 74Q50 84 60 74Q70 84 78 74" fill="none" stroke="#0d0a08" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M30 29Q60 12 90 29L89 36Q60 20 31 36z" fill="#fff"/><path d="M30.5 32.5Q60 16 89.5 32.5" fill="none" stroke="#1d5fd1" stroke-width="2.2"/></svg>`,
+  // Barbara Pawcoran: a golden retriever in a double strand of pearls.
+  golden: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="36" ry="5" fill="#00000030"/>
+    <ellipse cx="60" cy="101" rx="30" ry="15" fill="#d9963b"/>
+    <ellipse cx="34" cy="62" rx="12" ry="22" fill="#b97a28" transform="rotate(18 34 62)"/><ellipse cx="86" cy="62" rx="12" ry="22" fill="#b97a28" transform="rotate(-18 86 62)"/>
+    <circle cx="60" cy="54" r="26" fill="#e8a948"/><ellipse cx="50" cy="38" rx="11" ry="5" fill="#f3c06a"/>
+    <ellipse cx="60" cy="70" rx="15" ry="11" fill="#f5d394"/><ellipse cx="60" cy="64" rx="5.5" ry="4" fill="#2a1a10"/>
+    <g fill="#2a1a10"><circle cx="50" cy="52" r="3.8"/><circle cx="70" cy="52" r="3.8"/></g><g fill="#fff"><circle cx="51.2" cy="50.8" r="1.3"/><circle cx="71.2" cy="50.8" r="1.3"/></g>
+    <path d="M50 72q10 10 20 0" fill="#7a2a20"/><ellipse cx="60" cy="81" rx="5" ry="7" fill="#ff7f8a"/>
+    <g fill="#fbf6ec" stroke="#d8cbb4" stroke-width=".8">${[[9, 40, 85, 9], [11, 35, 88, 14]].map(([n, x0, y0, sag]) => Array.from({ length: n }, (_, i) => { const mid = (n - 1) / 2; return `<circle cx="${x0 + i * ((120 - 2 * x0) / (n - 1))}" cy="${y0 + sag * (1 - ((i - mid) / mid) ** 2)}" r="3.2"/>`; }).join('')).join('')}</g>
+    <g fill="#fff">${[[9, 40, 85, 9], [11, 35, 88, 14]].map(([n, x0, y0, sag]) => Array.from({ length: n }, (_, i) => { const mid = (n - 1) / 2; return `<circle cx="${x0 + i * ((120 - 2 * x0) / (n - 1)) - 1}" cy="${y0 + sag * (1 - ((i - mid) / mid) ** 2) - 1.1}" r="1"/>`; }).join('')).join('')}</g></svg>`,
+  // Daymond Bone is the fashion mogul: plum bomber with gold trim, white tee, gold chain, designer shades and an earring.
+  collie: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="34" ry="5" fill="#00000030"/>
+    <ellipse cx="60" cy="101" rx="31" ry="15" fill="#6b2d5c"/><ellipse cx="46" cy="97" rx="12" ry="7" fill="#84406f"/>
+    <path d="M47 87l13 17 13-17z" fill="#fff"/><path d="M45 87l15 19 M75 87l-15 19" stroke="#e8b931" stroke-width="3" stroke-linecap="round"/>
+    <path d="M38 44L32 14 54 32z M82 44L88 14 66 32z" fill="#22201f"/><path d="M32 14l10 4-6 8z M88 14l-10 4 6 8z" fill="#3a3634"/><circle cx="84" cy="38" r="2.8" fill="#e8b931"/>
+    <ellipse cx="60" cy="54" rx="25" ry="25" fill="#22201f"/><ellipse cx="48" cy="36" rx="9" ry="4" fill="#3f3a38"/>
+    <path d="M56 30q4-4 8 0l6 34q-10 6-20 0z" fill="#fff"/><ellipse cx="60" cy="72" rx="14" ry="10" fill="#fff"/><ellipse cx="60" cy="66" rx="5" ry="3.8" fill="#111"/>
+    <path d="M54 75q6 4 12 0" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+    <g fill="#1b1b2a" stroke="#e8b931" stroke-width="1.8"><rect x="38" y="45" width="19" height="13" rx="5"/><rect x="63" y="45" width="19" height="13" rx="5"/></g>
+    <path d="M57 49q3-2 6 0" fill="none" stroke="#e8b931" stroke-width="1.8"/><path d="M41 48l5 0 M66 48l5 0" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+    <path d="M47 89q13 16 26 0" fill="none" stroke="#e8b931" stroke-width="2.2"/><circle cx="60" cy="101" r="3.5" fill="#e8b931"/></svg>`,
+};
+
+// --- State ---
+let S;
+const fresh = () => ({ v: STATE_VERSION, round: 1, worth: 0, par: 0, raised: 0, deals: 0, phase: 'ask', product: null, ask: { amt: 150000, eq: 15 }, interest: {}, qi: 0, qs: [], offers: [], lines: [], result: null, counterFor: null });
+
+function newProduct() {
+  const [name, blurb, patent, story, origin] = pick(PRODUCTS);
+  const sales = Math.round(rand(40, 1200)) * 1000;
+  const price = Math.round(rand(18, 90));
+  const margin = Math.round(rand(18, 72));
+  const cost = Math.round(price * (1 - margin / 100));
+  const years = Math.ceil(rand(0.01, 4));
+  // Hidden "true" valuation the investors reason about; never shown before the deal.
+  const fair = Math.round(sales * (1.5 + margin / 22 + patent * 0.9 + rand(-0.4, 0.6)) / 1000) * 1000;
+  return { name, blurb, patent: !!patent, story: !!story, origin, sales, price, margin, cost, years, fair };
+}
+
+function startRound() {
+  S.product = newProduct();
+  S.phase = 'ask';
+  S.mark = S.lines.length;
+  S.lines.push({ who: 'Host', text: `Pitch ${S.round} of ${ROUNDS}. Set your ask, then trot into the tank.`, sys: true });
+  S.interest = {};
+  S.mood = {};
+  S.offers = [];
+  S.result = null;
+  S.counterFor = null;
+  render();
+}
+
+function walkIn() {
+  const prod = S.product;
+  const askVal = S.ask.amt / (S.ask.eq / 100);
+  const ratio = askVal / prod.fair;
+  S.mark = S.lines.length;
+  for (const inv of INV) {
+    let val = 40 + rand(0, 10);
+    // First impressions, from each persona's known tastes.
+    if (inv.id === 'tori') val += (prod.price <= 40 ? 8 : -4) + (prod.patent ? 8 : 0);
+    if (inv.id === 'dobie') val += prod.margin >= 50 ? 10 : prod.margin < 30 ? -10 : 0;
+    if (inv.id === 'cuban') val += prod.sales > 500000 ? 12 : -4;
+    if (inv.id === 'golden') val += prod.story ? 10 : 0;
+    // Robark backs tech: a patent is a head start on the track.
+    if (inv.id === 'robark') val += prod.patent ? 10 : -3;
+    if (inv.id === 'collie') val += (prod.margin >= 45 ? 6 : 0) + (prod.story ? 4 : 0);
+    if (ratio > 1.3) val -= Math.min(35, (ratio - 1.3) * 28);
+    if (ratio < 0.8) val += 8;
+    S.interest[inv.id] = clamp(Math.round(val), 5, 95);
+  }
+  S.lines.push({ me: true, text: `Hi everyone! I'm asking ${fmt(S.ask.amt)} for ${S.ask.eq}% of ${prod.name}.` });
+  const reactor = pick(INV);
+  if (ratio > 1.8) S.lines.push({ who: reactor.name, text: `${fmt(askVal)}? For THIS? Did you value it in a dog dream?`, talk: reactor.id });
+  else if (ratio > 1.3) S.lines.push({ who: reactor.name, text: `${fmt(askVal)} valuation. That's rich.`, talk: reactor.id });
+  else if (ratio < 0.8) S.lines.push({ who: reactor.name, text: `${fmt(askVal)}? That's... surprisingly reasonable.`, talk: reactor.id });
+  else S.lines.push({ who: reactor.name, text: `A ${fmt(askVal)} valuation. Let's see if you earn your treat.`, talk: reactor.id });
+  S.qs = [...QS].sort(() => Math.random() - 0.5).slice(0, QUESTIONS_PER_PITCH).map((qq) => ({
+    i: QS.indexOf(qq),
+    tags: Object.keys(qq.a).sort(() => Math.random() - 0.5).slice(0, 3),
+    // Chosen once here (not at render) so the wording stays put while the question is on screen.
+    text: pick(qq.q),
+  }));
+  S.asked = 0;
+  S.done = 0;
+  S.open = [];
+  S.late = [];
+  S.replyFor = null;
+  S.phase = 'pitch';
+  askNext();
+  render();
+}
+
+const isIn = (id) => S.interest[id] > 0;
+
+// Posts the next question from an investor who is still in and isn't already waiting on you.
+// Returns false when nobody is free, so the caller can try again a moment later.
+function askNext() {
+  const busy = new Set(S.open.map((oq) => oq.asker));
+  const free = INV.filter((inv) => isIn(inv.id) && !busy.has(inv.id));
+  if (!free.length) return false;
+  const asker = pick(free).id;
+  const qn = S.asked++;
+  // A unique id (not the question index, which repeats every pitch) ties a bubble to its open question.
+  S.qseq = (S.qseq || 0) + 1;
+  S.lines.push({ who: invById[asker].name, text: S.qs[qn].text, talk: asker, qid: S.qseq });
+  const total = patienceOf(asker) * 1000;
+  S.open.push({ qid: S.qseq, qn, asker, total, deadline: Date.now() + total });
+  S.nextAt = Date.now() + rand(NEXT_QUESTION_MIN, NEXT_QUESTION_MAX) * 1000;
+  return true;
+}
+
+// Removes an open question and returns it, or null if it was already answered or timed out.
+// S.mood is liked answers minus disliked answers this pitch; each point moves patience up or down.
+const moodSeconds = (id) => (S.mood?.[id] ?? 0) * PATIENCE_PER_ANSWER;
+const patienceOf = (id) => Math.max(MIN_PATIENCE, invById[id].patience + moodSeconds(id));
+
+function closeQuestion(qid) {
+  const idx = S.open.findIndex((oq) => oq.qid === qid);
+  if (idx < 0) return null;
+  if (S.replyFor === qid) S.replyFor = null;
+  S.done++;
+  return S.open.splice(idx, 1)[0];
+}
+
+function answer(qid, tag) {
+  if (lateById(qid)) { answerLate(qid, tag); return; }
+  const oq = closeQuestion(qid);
+  if (!oq) return;
+  // Answering anyone buys you time with everyone: every other waiting investor's clock refills.
+  for (const other of S.open) other.deadline = Date.now() + other.total;
+  const cur = S.qs[oq.qn];
+  const prod = S.product;
+  S.mark = S.lines.length;
+  S.lines.push({ me: true, text: `@${invById[oq.asker].name} ${QS[cur.i].a[tag](prod)}` });
+  for (const inv of INV) {
+    if (!isIn(inv.id)) continue;
+    let delta = inv.w[tag] * (inv.id === oq.asker ? 1 : 0.4) + rand(-3, 3);
+    if (inv.id === 'dobie' && tag === 'numbers' && prod.margin < 30) delta -= 12;
+    if (inv.id === 'cuban' && tag === 'numbers' && prod.sales > 500000) delta += 6;
+    S.interest[inv.id] = clamp(Math.round(S.interest[inv.id] + delta), 0, 100);
+    if (inv.id === oq.asker) {
+      S.lines.push({ who: inv.name, text: pick(delta >= 0 ? inv.up : inv.down), talk: inv.id });
+      S.mood[inv.id] = (S.mood[inv.id] ?? 0) + (delta >= 0 ? 1 : -1);
+    }
+  }
+  afterResponse();
+}
+
+// A late answer lands in front of the whole tank, so every investor weighs it as if it were their own
+// question: a great late answer can win the room back, a bad one sinks you with everyone.
+function answerLate(qid, tag) {
+  const lq = lateById(qid);
+  S.late = S.late.filter((other) => other.qid !== qid);
+  if (S.replyFor === qid) S.replyFor = null;
+  const cur = S.qs[lq.qn];
+  const prod = S.product;
+  const asker = invById[lq.asker];
+  S.mark = S.lines.length;
+  S.lines.push({ me: true, text: `@${asker.name} Sorry for the wait! ${QS[cur.i].a[tag](prod)}` });
+  S.lines.push({ who: 'Host', text: 'The whole tank is weighing your late answer.', sys: true });
+  for (const inv of INV) {
+    if (!isIn(inv.id)) continue;
+    const delta = inv.w[tag] + rand(-3, 3);
+    S.interest[inv.id] = clamp(Math.round(S.interest[inv.id] + delta), 0, 100);
+    if (inv.id === lq.asker) {
+      S.lines.push({ who: inv.name, text: `${delta >= 0 ? 'Better late than never.' : 'Late AND wrong.'} ${pick(delta >= 0 ? inv.up : inv.down)}`, talk: inv.id });
+      S.mood[inv.id] = (S.mood[inv.id] ?? 0) + (delta >= 0 ? 1 : -1);
+    }
+  }
+  afterResponse();
+}
+
+const SLOW = ['Hello? Anyone there?', 'Tick tock. Too slow.', 'Silence isn\'t a strategy.', 'I asked you a question!', 'Did you fall asleep in the tank?'];
+
+// Called by the timer when a question goes unanswered: the asker is hit hard, the rest a little.
+function timeout(qid) {
+  const oq = closeQuestion(qid);
+  if (!oq) return;
+  const asker = invById[oq.asker];
+  S.mark = S.lines.length;
+  S.lines.push({ who: 'Host', text: `You didn't answer ${asker.name} in time.`, sys: true });
+  for (const inv of INV) {
+    if (!isIn(inv.id)) continue;
+    const delta = inv.id === oq.asker ? -22 : -5;
+    S.interest[inv.id] = clamp(S.interest[inv.id] + delta, 0, 100);
+  }
+  S.lines.push({ who: asker.name, text: pick(SLOW), talk: asker.id });
+  S.late.push({ qid: oq.qid, qn: oq.qn, asker: oq.asker });
+  afterResponse();
+}
+
+function afterResponse() {
+  for (const inv of INV) {
+    if (S.interest[inv.id] > 0 && S.interest[inv.id] < inv.outAt) {
+      S.interest[inv.id] = 0;
+      S.lines.push({ who: inv.name, text: pick(inv.out), talk: inv.id });
+    }
+  }
+  // An investor who walks out drops any question they were still waiting on.
+  for (const oq of S.open.filter((o) => !isIn(o.asker))) { closeQuestion(oq.qid); }
+  maybeFinishPitch();
+  render();
+}
+
+// The pitch ends once every question has been asked and dealt with, or everyone is out.
+function maybeFinishPitch() {
+  if (S.phase !== 'pitch') return;
+  // Missed questions keep the pitch open so you can still answer them late (or skip them with "Hear the offers").
+  const allDone = S.asked >= S.qs.length && !S.open.length && !S.late.length;
+  if (allDone || !INV.some((inv) => isIn(inv.id))) { S.open = []; S.late = []; makeOffers(); }
+}
+
+// The royalty version gives up 8 points of equity in exchange for being repaid out of sales.
+const royaltyEquity = (eq) => Math.max(1, eq - 8);
+
+function makeOffers() {
+  const prod = S.product;
+  S.offers = [];
+  for (const inv of INV) {
+    const lvl = S.interest[inv.id];
+    if (!lvl) continue;
+    if (lvl < 45) {
+      S.interest[inv.id] = 0;
+      S.lines.push({ who: inv.name, text: pick(inv.out), talk: inv.id });
+      continue;
+    }
+    const view = prod.fair * (0.55 + (lvl / 100) * 0.7);
+    let eq = Math.round((S.ask.amt / view + inv.greed) * 100);
+    if (eq > 55) {
+      S.interest[inv.id] = 0;
+      S.lines.push({ who: inv.name, text: 'I like you, but you need way more than I can pay for. I\'m out.', talk: inv.id });
+      continue;
+    }
+    eq = Math.max(eq, S.ask.eq);
+    // A royalty-friendly investor also offers a second version: less equity, plus a royalty until he's repaid.
+    S.offers.push({ id: inv.id, amt: S.ask.amt, eq, royaltyEq: inv.royalty ? royaltyEquity(eq) : null, countered: false, gone: false });
+    const terms = eq === S.ask.eq ? `I'll give you exactly what you asked: ${fmt(S.ask.amt)} for ${eq}%` : `${fmt(S.ask.amt)}, but I want ${eq}%`;
+    S.lines.push({ who: inv.name, text: inv.royalty ? `${terms}. Or I'm open to a royalty deal: ${fmt(S.ask.amt)} for just ${royaltyEquity(eq)}%, plus $1 a unit until I've made my money back.` : `${terms}.`, talk: inv.id });
+  }
+  if (!S.offers.length) S.lines.push({ who: 'Host', text: 'Every investor is out. Ruff day.', sys: true });
+  S.phase = 'offers';
+}
+
+function counter(id, wantEq) {
+  const offer = S.offers.find((off) => off.id === id);
+  const inv = invById[id];
+  offer.countered = true;
+  S.counterFor = null;
+  S.mark = S.lines.length;
+  S.lines.push({ me: true, text: `@${inv.name} would you do ${fmt(offer.amt)} for ${wantEq}% instead?` });
+  const willing = clamp((S.interest[id] - 35) / 65, 0.05, 0.95);
+  const ratio = wantEq / offer.eq;
+  const chance = willing * ratio ** 3 + (ratio > 0.95 ? 0.4 : 0);
+  if (Math.random() < chance) {
+    offer.eq = wantEq;
+    if (offer.royaltyEq !== null) offer.royaltyEq = royaltyEquity(wantEq);
+    S.lines.push({ who: inv.name, text: pick(['Fine. You drive a hard bargain.', 'Deal on those terms. Don\'t make me regret it.', 'Okay. I respect the nerve.']) + ` ${fmt(offer.amt)} for ${wantEq}%.`, talk: id });
+  } else {
+    offer.gone = true;
+    S.interest[id] = 0;
+    S.lines.push({ who: inv.name, text: pick(['No. You got greedy. I\'m out.', 'That\'s an insult. Offer withdrawn.', 'Nope. Good luck out there.']), talk: id });
+  }
+  render();
+}
+
+const boostFor = (id) => invById[id].boost;
+
+function settle(id, withRoyalty = false) {
+  const prod = S.product;
+  let msg;
+  S.mark = S.lines.length;
+  S.lines.push({ me: true, text: id ? `@${invById[id].name} you have a deal!${withRoyalty ? ' I\'ll take the royalty version.' : ''}` : 'Thank you all, but I\'m going to pass.' });
+  if (id) {
+    const offer = S.offers.find((off) => off.id === id);
+    const inv = invById[id];
+    // A partner's network multiplies the company; this is the core trade-off against equity given away.
+    const boost = boostFor(id);
+    const outcome = Math.round(prod.fair * boost * rand(0.85, 1.2));
+    // A royalty deal pays the investor back out of sales first, which comes out of your share.
+    const eq = withRoyalty ? offer.royaltyEq : offer.eq;
+    const royaltyCost = withRoyalty ? offer.amt : 0;
+    const stake = Math.max(0, Math.round(outcome * (1 - eq / 100) - royaltyCost));
+    S.worth += stake;
+    S.raised += offer.amt;
+    S.deals++;
+    S.result = { deal: true, who: `${inv.name} ${inv.title}`, id, amt: offer.amt, eq, royaltyCost, outcome, stake, fair: prod.fair, boost };
+    msg = { who: inv.name, text: 'Welcome to the pack. Let\'s get to work.', talk: id };
+  } else {
+    const outcome = Math.round(prod.fair * rand(0.75, 1.05));
+    S.worth += outcome;
+    S.result = { deal: false, outcome, stake: outcome, fair: prod.fair };
+    msg = { who: 'Host', text: 'You trot out with 100% of your company and no partner.', sys: true };
+  }
+  S.par += prod.fair;
+  S.lines.push(msg);
+  S.phase = 'result';
+  render();
+}
+
+// Kept from the earlier version of the game so a player's best score carries over.
+const BEST_KEY = 'deepEndBest';
+
+function next() {
+  if (S.round >= ROUNDS) {
+    S.phase = 'end';
+    try {
+      const best = Number(localStorage.getItem(BEST_KEY) || 0);
+      if (S.worth > best) localStorage.setItem(BEST_KEY, String(S.worth));
+    } catch (err) { /* storage may be blocked; best score is optional */ }
+    S.mark = S.lines.length;
+    S.lines.push({ who: 'Host', text: 'That\'s the season. Let\'s see how you did.', sys: true });
+    render();
+    return;
+  }
+  S.round++;
+  startRound();
+}
+
+// --- Rendering ---
+function bestScore() {
+  try { return Number(localStorage.getItem(BEST_KEY) || 0); } catch (err) { return 0; }
+}
+
+function renderStats() {
+  $('#stats').innerHTML = [
+    ['Pitch', `${Math.min(S.round, ROUNDS)} / ${ROUNDS}`],
+    ['Your net worth', fmt(S.worth)],
+    ['Cash raised', fmt(S.raised)],
+    ['Best season', bestScore() ? fmt(bestScore()) : '—'],
+  ].map(([label, val]) => `<div class="stat"><span>${label}</span><b>${val}</b></div>`).join('');
+}
+
+function renderSeats() {
+  const talking = new Set(S.lines.slice(S.mark || 0).filter((ln) => ln.talk).map((ln) => ln.talk));
+  const showMeters = S.phase !== 'ask';
+  // Two grid rows: all the dogs first (bottom-aligned), then all the labels (top-aligned),
+  // so a name that wraps onto two lines never lifts its dog above the others.
+  const state = INV.map((inv) => {
+    const lvl = S.interest[inv.id] ?? 50;
+    const out = showMeters && S.phase !== 'end' && !lvl;
+    return { inv, lvl, cls: out ? ' out' : '' };
+  });
+  const pics = state.map(({ inv, cls }) => `<div class="seat pic${cls}${talking.has(inv.id) ? ' talk' : ''}${inv.id === 'cuban' ? ' huge' : ''}">${SPRITES[inv.id]}</div>`);
+  const labels = state.map(({ inv, lvl, cls }) => `<div class="seat txt${cls}">
+      <div class="nm">${inv.name}</div><div class="tt">${inv.title}</div><div class="pt">waits ${patienceOf(inv.id)}s${moodSeconds(inv.id) ? ` <span class="${moodSeconds(inv.id) > 0 ? 'calm' : 'cross'}">(${moodSeconds(inv.id) > 0 ? '+' : '−'}${Math.abs(moodSeconds(inv.id))})</span>` : ''}</div>
+      ${showMeters && S.phase !== 'end' ? `<div class="meter" title="Interest"><i class="${lvl >= 60 ? 'hot' : ''}" style="width:${lvl}%"></i></div>` : ''}
+    </div>`);
+  $('#seats').innerHTML = pics.join('') + labels.join('');
+  placeGround();
+}
+
+// Starts the grass exactly where the dogs stand, so the white labels below always sit on green.
+function placeGround() {
+  const label = document.querySelector('.seat.txt');
+  if (!label) return;
+  const y = $('#seats').offsetTop + label.offsetTop - 10;
+  $('#stage').style.setProperty('--ground', `${y}px`);
+}
+const groundWatcher = new ResizeObserver(placeGround);
+groundWatcher.observe($('#stage'));
+
+// Name colour per investor in the group chat, picked from each dog's own markings.
+const CHAT_COLORS = { tori: '#8a55b8', dobie: '#b33a2f', cuban: '#2a55b0', golden: '#a8650f', collie: '#2f7d3a', robark: '#c2410c' };
+// Crop each full-body sprite to its head for the round chat avatar.
+const avatar = (id) => SPRITES[id].replace('viewBox="0 0 120 120"', 'viewBox="22 8 76 76"');
+const CHAT_LIMIT = 80;
+
+const timeLeft = (oq) => Math.max(0, oq.deadline - Date.now());
+const openById = (qid) => S.open.find((oq) => oq.qid === qid);
+// Questions that ran out of time but can still get a late answer until the offers start.
+const lateById = (qid) => S.late.find((lq) => lq.qid === qid);
+
+// The bar turns red in the last third of that investor's patience.
+const isLow = (oq, left) => left < oq.total / 3;
+
+// data-t ties each bar and countdown to its question, so tick() can update them in place.
+function timerBar(oq) {
+  const left = timeLeft(oq);
+  return `<span class="tbar${isLow(oq, left) ? ' low' : ''}" data-t="${oq.qid}"><i style="width:${(left / oq.total) * 100}%"></i></span>`;
+}
+const secsLeft = (oq) => `<span class="tleft" data-t="${oq.qid}">${Math.ceil(timeLeft(oq) / 1000)}s</span>`;
+
+function renderChatHead() {
+  const inCount = S.phase === 'ask' || S.phase === 'end' ? INV.length : INV.filter((inv) => isIn(inv.id)).length;
+  $('#chathead').innerHTML = `<div class="avs">${INV.map((inv) => `<span>${avatar(inv.id)}</span>`).join('')}</div>
+    <div><b>Bark Tank investors</b><small>${INV.length} investors and you · ${inCount} still in</small></div>`;
+}
+
+function renderSay() {
+  // Keep the saved chat short; a season can post well over a hundred messages.
+  const extra = S.lines.length - CHAT_LIMIT;
+  if (extra > 0) { S.lines.splice(0, extra); S.mark = Math.max(0, (S.mark || 0) - extra); }
+  const box = $('#say');
+  box.innerHTML = S.lines.map((ln, i) => {
+    const fresh = i >= (S.mark || 0) ? ' new' : '';
+    if (ln.sys) return `<p class="sys${fresh}">${ln.text}</p>`;
+    if (ln.me) return `<div class="msg me${fresh}"><div class="bubble">${ln.text}</div></div>`;
+    const name = `<b style="color:${CHAT_COLORS[ln.talk]}">${ln.who}</b>`;
+    const oq = S.phase === 'pitch' && ln.qid ? openById(ln.qid) : null;
+    if (oq) {
+      // An open question is a button: tapping it opens the multiple-choice replies right under it.
+      const cur = S.qs[oq.qn];
+      const isOpen = S.replyFor === oq.qid;
+      const replies = isOpen ? `<div class="replies"><span>Reply to ${ln.who} with…</span>${cur.tags.map((tag) => `<button data-a="${tag}" data-q="${oq.qid}">${QS[cur.i].a[tag](S.product)}</button>`).join('')}</div>` : '';
+      return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask" data-q="${oq.qid}" aria-expanded="${isOpen}">${name}${ln.text}<small>${isOpen ? 'Choose a reply below' : 'Tap to reply'} · ${secsLeft(oq)}</small>${timerBar(oq)}</button></div>${replies}`;
+    }
+    const lq = S.phase === 'pitch' && ln.qid ? lateById(ln.qid) : null;
+    if (lq) {
+      const cur = S.qs[lq.qn];
+      const isOpen = S.replyFor === lq.qid;
+      const replies = isOpen ? `<div class="replies"><span>Late reply to ${ln.who}. Every investor will judge it…</span>${cur.tags.map((tag) => `<button data-a="${tag}" data-q="${lq.qid}">${QS[cur.i].a[tag](S.product)}</button>`).join('')}</div>` : '';
+      return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask late" data-q="${lq.qid}" aria-expanded="${isOpen}">${name}${ln.text}<small>${isOpen ? 'Choose a late reply below' : 'Missed · tap to answer late'}</small></button></div>${replies}`;
+    }
+    return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><div class="bubble">${name}${ln.text}</div></div>`;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+function productCard(prod) {
+  return `<div class="card"><h2>${prod.name}</h2><div>${prod.blurb}</div>
+    <div class="facts">
+      <div><span>Sales to date</span><b>${fmt(prod.sales)}</b></div>
+      <div><span>Margin</span><b>${prod.margin}%</b></div>
+      <div><span>Price / cost</span><b>$${prod.price} / $${prod.cost}</b></div>
+      <div><span>Patent</span><b>${prod.patent ? 'Yes' : 'No'}</b></div>
+    </div></div>`;
+}
+
+const PANELS = {
+  ask() {
+    const val = S.ask.amt / (S.ask.eq / 100);
+    return `${productCard(S.product)}
+      <div class="card">
+        <div class="hint">Your valuation</div><div class="big" id="val">${fmt(val)}</div>
+        <div class="hint">Investors usually value a product like this at 2 to 5 times sales, more with fat margins or a patent. Ask too high and they growl fast.</div>
+        <label for="amt">Cash you want: <span id="amtL">${fmt(S.ask.amt)}</span></label>
+        <input type="range" id="amt" min="25000" max="1000000" step="25000" value="${S.ask.amt}">
+        <label for="eq">Equity you'll give: <span id="eqL">${S.ask.eq}%</span></label>
+        <input type="range" id="eq" min="5" max="50" step="1" value="${S.ask.eq}">
+        <div class="row"><button class="go" id="walk">Trot into the tank</button></div>
+      </div>`;
+  },
+  pitch() {
+    // Most urgent first, so the one about to run out is always at the top.
+    const waiting = [...S.open].sort((a, b) => a.deadline - b.deadline);
+    const rows = waiting.map((oq) => `<button class="wait" data-q="${oq.qid}"><span class="av">${avatar(oq.asker)}</span>
+      <span><b>${invById[oq.asker].name}</b>${S.qs[oq.qn].text}${timerBar(oq)}</span><span class="big">${secsLeft(oq)}</span></button>`).join('');
+    const lateRows = S.late.map((lq) => `<button class="wait late" data-q="${lq.qid}"><span class="av">${avatar(lq.asker)}</span>
+      <span><b>${invById[lq.asker].name} · missed</b>${S.qs[lq.qn].text}</span><span class="big">late</span></button>`).join('');
+    const allAsked = S.asked >= S.qs.length && !waiting.length;
+    const title = allAsked && S.late.length ? `You missed ${S.late.length} question${S.late.length > 1 ? 's' : ''}`
+      : !waiting.length ? 'Waiting for the next question…'
+      : waiting.length === 1 ? `${invById[waiting[0].asker].name} is waiting on you` : `${waiting.length} investors are waiting on you`;
+    return `<div class="card">
+      <div class="dots">${S.qs.map((_, i) => `<i class="${i < S.done ? 'on' : ''}"></i>`).join('')}</div>
+      <h2>${title}</h2>
+      <div class="waits">${rows}${lateRows}</div>
+      ${allAsked && S.late.length ? '<div class="row"><button class="go" id="offersNow">Hear the offers</button></div>' : ''}
+      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) to reply before its clock runs out. Missed one? You can still answer it late, but every investor will judge that answer. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
+    </div>`;
+  },
+  offers() {
+    if (!S.offers.length) {
+      return `<div class="card"><h2>No offers</h2><p>You keep the whole company, but go it alone.</p><div class="row"><button class="go" id="walkaway">Head home</button></div></div>`;
+    }
+    const cards = S.offers.map((off) => {
+      const inv = invById[off.id];
+      const counterUI = S.counterFor === off.id ? `
+        <label for="ceq">Counter at <span id="ceqL">${Math.max(1, off.eq - 5)}%</span></label>
+        <input type="range" id="ceq" min="1" max="${off.eq - 1}" value="${Math.max(1, off.eq - 5)}">
+        <div class="row"><button class="go" data-send="${off.id}">Send counter</button><button data-cancel>Cancel</button></div>` : '';
+      return `<div class="card offer${off.gone ? ' gone' : ''}">${SPRITES[off.id]}<div>
+        <strong>${inv.name} ${inv.title}</strong><span class="tag">growth boost ×${boostFor(off.id)}</span>
+        <div class="big">${off.gone ? 'Withdrawn' : `${fmt(off.amt)} for ${off.eq}%`}</div>
+        ${!off.gone && off.royaltyEq !== null ? `<div class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%, plus $1 a unit until he's repaid ${fmt(off.amt)}</div>` : ''}
+        ${off.gone ? '' : `<div class="row"><button class="go" data-accept="${off.id}">Accept${off.royaltyEq !== null ? ` ${off.eq}%` : ''}</button>${off.royaltyEq !== null ? `<button class="go" data-accept="${off.id}" data-royalty>Accept royalty deal</button>` : ''}${off.countered || off.eq <= 1 ? '' : `<button data-counter="${off.id}">Counter</button>`}</div>`}
+        ${counterUI}</div></div>`;
+    }).join('');
+    return `<h2>The offers</h2><div class="hint">A bigger growth boost grows the company more, but every point of equity you give is value you don't keep. One counter per investor; push too hard and they walk.</div>
+      ${cards}<div class="row"><button id="walkaway">Walk away with no deal</button></div>`;
+  },
+  result() {
+    const res = S.result;
+    const body = res.deal
+      ? `<p>You took ${fmt(res.amt)} from ${res.who} for ${res.eq}%. With their help the company grew to <strong>${fmt(res.outcome)}</strong> (it was worth about ${fmt(res.fair)} on its own).${res.royaltyCost ? ` The royalty paid ${fmt(res.royaltyCost)} back to him out of your share.` : ''}</p>`
+      : `<p>No partner, no boost. The company ended up worth <strong>${fmt(res.outcome)}</strong>, all of it yours.</p>`;
+    return `<div class="card"><h2>${res.deal ? 'Deal!' : 'No deal'}</h2>${body}
+      <div class="hint">Your stake</div><div class="big">${fmt(res.stake)}</div>
+      <div class="row"><button class="go" id="next">${S.round >= ROUNDS ? 'See your season' : 'Next pitch'}</button></div></div>`;
+  },
+  end() {
+    const ratio = S.worth / Math.max(1, S.par);
+    const [rank, note] = ratio > 1.4 ? ['Top dog', 'Every investor was fetching for you.']
+      : ratio > 1.15 ? ['Best in show', 'You picked partners well and kept most of the bone.']
+      : ratio > 0.95 ? ['Chasing your tail', 'Solid, but you left treats on the table.']
+      : ['In the doghouse', 'The investors ate well this season. You, less so.'];
+    return `<div class="card"><h2>${rank}</h2><p>${note}</p>
+      <div class="facts">
+        <div><span>Net worth</span><b>${fmt(S.worth)}</b></div>
+        <div><span>Deals closed</span><b>${S.deals} of ${ROUNDS}</b></div>
+        <div><span>Cash raised</span><b>${fmt(S.raised)}</b></div>
+        <div><span>Vs. going solo</span><b>${Math.round(ratio * 100)}%</b></div>
+      </div>
+      <div class="row"><button class="go" id="again">New season</button></div></div>`;
+  },
+};
+
+function render() {
+  renderStats();
+  renderSeats();
+  renderChatHead();
+  renderSay();
+  $('#panel').innerHTML = PANELS[S.phase]();
+}
+
+// One delegated listener survives every re-render of the panel.
+$('#say').addEventListener('click', (evt) => {
+  const btn = evt.target.closest('button');
+  if (!btn) return;
+  // Opening the replies isn't a new chat event, so stop the latest bubbles re-animating.
+  if (btn.dataset.a) answer(Number(btn.dataset.q), btn.dataset.a);
+  else if (btn.dataset.q) toggleReplies(Number(btn.dataset.q));
+});
+
+$('#panel').addEventListener('click', (evt) => {
+  const btn = evt.target.closest('button');
+  if (!btn) return;
+  if (btn.id === 'walk') walkIn();
+  else if (btn.dataset.q) { toggleReplies(Number(btn.dataset.q), true); $('#chat').scrollIntoView({ block: 'nearest' }); }
+  else if (btn.dataset.accept) settle(btn.dataset.accept, 'royalty' in btn.dataset);
+  else if (btn.dataset.counter) { S.counterFor = btn.dataset.counter; render(); }
+  else if (btn.dataset.send) counter(btn.dataset.send, Number($('#ceq').value));
+  else if ('cancel' in btn.dataset) { S.counterFor = null; render(); }
+  else if (btn.id === 'walkaway') settle(null);
+  else if (btn.id === 'offersNow') { S.late = []; S.replyFor = null; maybeFinishPitch(); render(); }
+  else if (btn.id === 'next') next();
+  else if (btn.id === 'again') { S = fresh(); startRound(); }
+});
+
+$('#panel').addEventListener('input', (evt) => {
+  const el = evt.target;
+  if (el.id === 'amt' || el.id === 'eq') {
+    S.ask[el.id] = Number(el.value);
+    $('#amtL').textContent = fmt(S.ask.amt);
+    $('#eqL').textContent = `${S.ask.eq}%`;
+    $('#val').textContent = fmt(S.ask.amt / (S.ask.eq / 100));
+  } else if (el.id === 'ceq') {
+    $('#ceqL').textContent = `${el.value}%`;
+  }
+});
+
+function start(saved) {
+  // An in-progress game from the sea version uses different investor ids, so start fresh instead.
+  S = saved && saved.v === STATE_VERSION && saved.phase ? saved : fresh();
+  // A restored game gets fresh clocks rather than instant timeouts from time spent away.
+  if (S.phase === 'pitch') {
+    for (const oq of S.open || []) oq.deadline = Date.now() + oq.total;
+    S.nextAt = Date.now() + NEXT_QUESTION_MIN * 1000;
+  }
+  if (!S.product) startRound(); else render();
+  if (!ticker) ticker = setInterval(tick, 200);
+}
+let ticker = null;
+
+// Opens one question's reply menu (closing any other). The chat bubble toggles; the panel row only opens.
+function toggleReplies(qid, openOnly) {
+  if (!openById(qid) && !lateById(qid)) return;
+  S.replyFor = S.replyFor === qid && !openOnly ? null : qid;
+  // Opening a menu isn't a new chat event, so stop the latest bubbles re-animating.
+  S.mark = S.lines.length;
+  render();
+}
+
+// Runs the pitch clock: times out overdue questions, lands new ones, and updates countdowns in place
+// (no full re-render unless something changed, so an open reply menu stays put).
+function tick() {
+  if (S.phase !== 'pitch') return;
+  const now = Date.now();
+  const overdue = S.open.filter((oq) => oq.deadline <= now);
+  if (overdue.length) { for (const oq of overdue) timeout(oq.qid); return; }
+  if (S.asked < S.qs.length && S.open.length < MAX_OPEN && now >= S.nextAt) {
+    S.mark = S.lines.length;
+    if (askNext()) { render(); return; }
+    S.nextAt = now + 1000;
+  }
+  for (const oq of S.open) {
+    const left = timeLeft(oq);
+    for (const bar of document.querySelectorAll(`.tbar[data-t="${oq.qid}"]`)) {
+      bar.firstElementChild.style.width = `${(left / oq.total) * 100}%`;
+      bar.classList.toggle('low', isLow(oq, left));
+    }
+    for (const el of document.querySelectorAll(`.tleft[data-t="${oq.qid}"]`)) el.textContent = `${Math.ceil(left / 1000)}s`;
+  }
+}
+window.claude?.hot?.snapshot?.(() => S);
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
