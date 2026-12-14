@@ -59,6 +59,8 @@ h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
 .bubble.ask{min-height:0;text-align:left;font-weight:400;color:var(--ink);border:2px solid var(--red);box-shadow:0 0 0 4px rgba(226,70,59,.15)}
 .bubble.ask.late{border-style:dashed;border-color:#9a8f80;box-shadow:none;opacity:.92}
 .bubble.ask.late small{color:#7a6f60}
+.bubble.ask.plea{border-color:#8a8f98;border-style:dotted;box-shadow:none;background:#f3f3f5}
+.bubble.ask.plea small{color:#5b6270}
 .bubble.ask small{display:block;margin-top:4px;font-size:13px;font-weight:800;color:var(--red)}
 .waits{display:grid;gap:8px;margin:10px 0}
 .wait.late{border-style:dashed;opacity:.9}
@@ -142,7 +144,7 @@ const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
 const MAX_OPEN = 3;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
-const STATE_VERSION = 20;
+const STATE_VERSION = 21;
 // How much an investor who walked out has to like your later answers before they come back in.
 const COMEBACK_POINTS = 10;
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
@@ -406,6 +408,7 @@ function walkIn() {
   S.done = 0;
   S.open = [];
   S.late = [];
+  S.pleas = [];
   S.replyFor = null;
   S.phase = 'pitch';
   askNext();
@@ -445,6 +448,7 @@ function closeQuestion(qid) {
 }
 
 function answer(qid, tag) {
+  if (pleaById(qid)) { answerPlea(qid, tag); return; }
   if (lateById(qid)) { answerLate(qid, tag); return; }
   const oq = closeQuestion(qid);
   if (!oq) return;
@@ -500,7 +504,32 @@ function winBack(inv, delta) {
   if (S.comeback[inv.id] < COMEBACK_POINTS) return;
   S.comeback[inv.id] = 0;
   S.interest[inv.id] = inv.outAt + 15;
+  S.pleas = S.pleas.filter((pl) => pl.id !== inv.id);
   S.lines.push({ who: inv.name, text: pick(inv.back), talk: inv.id });
+}
+
+// Ways to ask an investor who just walked out to reconsider. Each lands best with the investor
+// whose taste it matches (the same weights as answers), so a good read of them wins them back.
+const PLEAS = {
+  numbers: (p) => `Before you go: ${fmt(p.sales)} in sales at a ${p.margin}% margin. Those numbers are real.`,
+  vision: () => 'Stay one more minute. This is going to be huge, and I want you on the ride.',
+  story: () => 'Please hear me out. I\'ve put everything I have into this, and I\'m not quitting.',
+  humble: () => 'You\'re right to push me. Tell me what\'s missing and I\'ll fix it.',
+};
+const pleaById = (qid) => S.pleas?.find((pl) => pl.qid === qid);
+const BRUSH_OFF = ['Nice try. Still out.', 'That doesn\'t change my mind.', 'Save your breath.'];
+
+function answerPlea(qid, tag) {
+  const pl = pleaById(qid);
+  S.pleas = S.pleas.filter((other) => other.qid !== qid);
+  if (S.replyFor === qid) S.replyFor = null;
+  const inv = invById[pl.id];
+  S.mark = S.lines.length;
+  S.lines.push({ me: true, text: `@${inv.name} ${PLEAS[tag](S.product)}` });
+  // A direct appeal counts extra, so pleading the way they like wins them back; the wrong pitch sets you back.
+  winBack(inv, inv.w[tag] * 1.5 + rand(-2, 2));
+  if (!isIn(inv.id)) S.lines.push({ who: inv.name, text: pick(BRUSH_OFF), talk: inv.id });
+  afterResponse();
 }
 
 const SLOW = ['Hello? Anyone there?', 'Tick tock. Too slow.', 'Silence isn\'t a strategy.', 'I asked you a question!', 'Did you fall asleep in the tank?'];
@@ -526,7 +555,11 @@ function afterResponse() {
   for (const inv of INV) {
     if (S.interest[inv.id] > 0 && S.interest[inv.id] < inv.outAt) {
       S.interest[inv.id] = 0;
-      S.lines.push({ who: inv.name, text: pick(inv.out), talk: inv.id });
+      // During the questions, a walk-out line can be answered once, to try to win them back.
+      S.qseq = (S.qseq || 0) + 1;
+      const text = pick(inv.out);
+      S.lines.push({ who: inv.name, text, talk: inv.id, qid: S.qseq });
+      S.pleas.push({ qid: S.qseq, id: inv.id, text, tags: Object.keys(PLEAS).sort(() => Math.random() - 0.5).slice(0, 3) });
     }
   }
   // An investor who walks out drops any question they were still waiting on.
@@ -540,7 +573,7 @@ function maybeFinishPitch() {
   if (S.phase !== 'pitch') return;
   // Missed questions keep the pitch open so you can still answer them late (or skip them with "Hear the offers").
   const allDone = S.asked >= S.qs.length && !S.open.length && !S.late.length;
-  if (allDone || !INV.some((inv) => isIn(inv.id))) { S.open = []; S.late = []; makeOffers(); }
+  if (allDone || !INV.some((inv) => isIn(inv.id))) { S.open = []; S.late = []; S.pleas = []; makeOffers(); }
 }
 
 // The royalty version gives up 8 points of equity in exchange for being repaid out of sales.
@@ -762,6 +795,10 @@ function renderSay() {
       // An open question is a button: tapping it opens the multiple-choice pop-up.
       return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask" data-q="${oq.qid}" aria-haspopup="dialog">${name}${ln.text}<small>Tap to reply</small></button></div>`;
     }
+    const pl = S.phase === 'pitch' && ln.qid ? pleaById(ln.qid) : null;
+    if (pl) {
+      return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask plea" data-q="${pl.qid}" aria-haspopup="dialog">${name}${ln.text}<small>Out · tap to win them back</small></button></div>`;
+    }
     const lq = S.phase === 'pitch' && ln.qid ? lateById(ln.qid) : null;
     if (lq) {
       return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask late" data-q="${lq.qid}" aria-haspopup="dialog">${name}${ln.text}<small>Missed · tap to answer late</small></button></div>`;
@@ -811,7 +848,7 @@ const PANELS = {
       <h2>${title}</h2>
       <div class="waits">${rows}${lateRows}</div>
       ${allAsked && S.late.length ? '<div class="row"><button class="go" id="offersNow">Hear the offers</button></div>' : ''}
-      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: choosing it refills that investor's clock and pauses it until you answer. Missed one? You can still answer it late, but every investor will judge that answer. Investors who walked out are still listening: answer to their liking and they'll come back in. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
+      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: choosing it refills that investor's clock and pauses it until you answer. Missed one? You can still answer it late, but every investor will judge that answer. Investors who walked out are still listening: answer to their liking and they'll come back in. You can also tap a walk-out message once to plead with them directly. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
     </div>`;
   },
   offers() {
@@ -881,10 +918,16 @@ function renderPopup() {
   const qid = S.phase === 'pitch' ? S.replyFor : null;
   const oq = qid ? openById(qid) : null;
   const lq = qid ? lateById(qid) : null;
+  const pl = qid ? pleaById(qid) : null;
   const q = oq || lq;
-  if (!q) { $('#popup').innerHTML = ''; shownPopup = null; return; }
-  const cur = S.qs[q.qn];
-  const inv = invById[q.asker];
+  if (!q && !pl) { $('#popup').innerHTML = ''; shownPopup = null; return; }
+  const cur = q ? S.qs[q.qn] : null;
+  const inv = invById[q ? q.asker : pl.id];
+  const prompt = q ? cur.text : pl.text;
+  const hint = oq ? '⏸ Clock paused until you pick an answer.'
+    : lq ? 'You missed this one. Every investor will judge a late answer.'
+    : `${inv.name} is out. Give them a reason to come back in. You only get one try.`;
+  const choices = q ? cur.tags.map((tag) => [tag, QS[cur.i].a[tag](S.product)]) : pl.tags.map((tag) => [tag, PLEAS[tag](S.product)]);
   // Only animate when a different question opens, not on every re-render while it's up.
   const isNew = shownPopup !== qid;
   shownPopup = qid;
@@ -892,10 +935,10 @@ function renderPopup() {
     <div class="dialog${isNew ? ' new' : ''}" role="dialog" aria-modal="true" aria-labelledby="popq">
       <button class="x" data-close aria-label="Close">✕</button>
       <div class="who"><span class="av">${avatar(inv.id)}</span>
-        <div><b style="color:${CHAT_COLORS[inv.id]}">${inv.name}</b><span id="popq">${cur.text}</span></div>
+        <div><b style="color:${CHAT_COLORS[inv.id]}">${inv.name}</b><span id="popq">${prompt}</span></div>
         </div>
-      ${oq ? `<p class="hint">⏸ Clock paused until you pick an answer.</p>` : '<p class="hint">You missed this one. Every investor will judge a late answer.</p>'}
-      <div class="choices">${cur.tags.map((tag) => `<button data-a="${tag}" data-q="${q.qid}">${QS[cur.i].a[tag](S.product)}</button>`).join('')}</div>
+      <p class="hint">${hint}</p>
+      <div class="choices">${choices.map(([tag, text]) => `<button data-a="${tag}" data-q="${qid}">${text}</button>`).join('')}</div>
     </div>`;
   if (isNew) $('#popup .choices button')?.focus();
 }
@@ -989,7 +1032,7 @@ function setReplyFor(qid) {
 }
 
 function toggleReplies(qid, openOnly) {
-  if (!openById(qid) && !lateById(qid)) return;
+  if (!openById(qid) && !lateById(qid) && !pleaById(qid)) return;
   setReplyFor(S.replyFor === qid && !openOnly ? null : qid);
   // Opening a menu isn't a new chat event, so stop the latest bubbles re-animating.
   S.mark = S.lines.length;
