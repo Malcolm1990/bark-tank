@@ -91,7 +91,10 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:8px 0 6px;color:var(-
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:12px 0 0}
 .facts div{background:var(--tan);border-radius:12px;padding:10px 12px}
 .facts b{display:block;font-size:20px;font-weight:800}
-.facts span{font-size:13px;color:var(--dim)}
+.facts span{display:block;font-size:13px;color:var(--dim)}
+.verdict{font-weight:800;margin:14px 0 0;padding:10px 14px;border-radius:12px}
+.verdict.hit{background:#e3f4e0;color:var(--grass2)}
+.verdict.miss{background:#fdeceb;color:#b3322a}
 label{display:block;font-weight:600;margin:14px 0 4px}
 input[type=range]{width:100%;height:44px;accent-color:var(--red)}
 .big{font-size:clamp(28px,4vw,42px);color:var(--red);line-height:1.1}
@@ -138,7 +141,7 @@ const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
 const MAX_OPEN = 3;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
-const STATE_VERSION = 14;
+const STATE_VERSION = 15;
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
 const PATIENCE_PER_ANSWER = 2;
 const MIN_PATIENCE = 3;
@@ -324,7 +327,7 @@ const SPRITES = {
 
 // --- State ---
 let S;
-const fresh = () => ({ v: STATE_VERSION, round: 1, worth: 0, par: 0, raised: 0, deals: 0, phase: 'ask', product: null, ask: { amt: 150000, eq: 15 }, interest: {}, qi: 0, qs: [], offers: [], lines: [], result: null, counterFor: null });
+const fresh = () => ({ v: STATE_VERSION, round: 1, worth: 0, par: 0, raised: 0, deals: 0, phase: 'ask', product: null, ask: { amt: 150000, eq: 15 }, interest: {}, qi: 0, qs: [], offers: [], lines: [], result: null, counterFor: null, bestTotal: 0, bestHits: 0 });
 
 function newProduct() {
   const [name, blurb, patent, story, origin] = pick(PRODUCTS);
@@ -535,7 +538,7 @@ function makeOffers() {
     }
     eq = Math.max(eq, S.ask.eq);
     // A royalty-friendly investor also offers a second version: less equity, plus a royalty until he's repaid.
-    S.offers.push({ id: inv.id, amt: S.ask.amt, eq, royaltyEq: inv.royalty ? royaltyEquity(eq) : null, countered: false, gone: false });
+    S.offers.push({ id: inv.id, amt: S.ask.amt, eq, origEq: eq, royaltyEq: inv.royalty ? royaltyEquity(eq) : null, countered: false, gone: false });
     const terms = eq === S.ask.eq ? `I'll give you exactly what you asked: ${fmt(S.ask.amt)} for ${eq}%` : `${fmt(S.ask.amt)}, but I want ${eq}%`;
     S.lines.push({ who: inv.name, text: inv.royalty ? `${terms}. Or I'm open to a royalty deal: ${fmt(S.ask.amt)} for just ${royaltyEquity(eq)}%, plus $1 a unit until I've made my money back.` : `${terms}.`, talk: inv.id });
   }
@@ -567,30 +570,47 @@ function counter(id, wantEq) {
 
 const boostFor = (id) => invById[id].boost;
 
+// Every choice that was on the table this pitch, each scored with the same luck,
+// so "best deal" compares like with like. Offers lost to a failed counter still count:
+// they were there for the taking before you pushed.
+function dealOptions(prod, dealLuck, soloLuck) {
+  const options = [{ key: 'solo', label: 'Walking away with 100%', outcome: Math.round(prod.fair * soloLuck), stake: Math.round(prod.fair * soloLuck) }];
+  for (const off of S.offers) {
+    const inv = invById[off.id];
+    // A partner's network multiplies the company; this is the core trade-off against equity given away.
+    const outcome = Math.round(prod.fair * inv.boost * dealLuck);
+    const eq = off.gone ? off.origEq : off.eq;
+    options.push({ key: `${off.id}|eq`, label: `${inv.name}: ${fmt(off.amt)} for ${eq}%`, id: off.id, eq, royaltyCost: 0, outcome, stake: Math.max(0, Math.round(outcome * (1 - eq / 100))) });
+    if (off.royaltyEq !== null) {
+      const royaltyEq = off.gone ? royaltyEquity(off.origEq) : off.royaltyEq;
+      // A royalty deal pays the investor back out of sales first, which comes out of your share.
+      options.push({ key: `${off.id}|royalty`, label: `${inv.name}'s royalty deal: ${fmt(off.amt)} for ${royaltyEq}% + royalty`, id: off.id, eq: royaltyEq, royaltyCost: off.amt, outcome, stake: Math.max(0, Math.round(outcome * (1 - royaltyEq / 100) - off.amt)) });
+    }
+  }
+  return options;
+}
+
 function settle(id, withRoyalty = false) {
   const prod = S.product;
   let msg;
   S.mark = S.lines.length;
   S.lines.push({ me: true, text: id ? `@${invById[id].name} you have a deal!${withRoyalty ? ' I\'ll take the royalty version.' : ''}` : 'Thank you all, but I\'m going to pass.' });
+  const options = dealOptions(prod, rand(0.85, 1.2), rand(0.75, 1.05));
+  const best = options.reduce((top, opt) => (opt.stake > top.stake ? opt : top));
+  const mine = options.find((opt) => opt.key === (id ? `${id}|${withRoyalty ? 'royalty' : 'eq'}` : 'solo'));
+  const tookBest = mine.stake >= best.stake;
+  S.worth += mine.stake;
+  S.bestTotal += best.stake;
+  if (tookBest) S.bestHits++;
   if (id) {
     const offer = S.offers.find((off) => off.id === id);
     const inv = invById[id];
-    // A partner's network multiplies the company; this is the core trade-off against equity given away.
-    const boost = boostFor(id);
-    const outcome = Math.round(prod.fair * boost * rand(0.85, 1.2));
-    // A royalty deal pays the investor back out of sales first, which comes out of your share.
-    const eq = withRoyalty ? offer.royaltyEq : offer.eq;
-    const royaltyCost = withRoyalty ? offer.amt : 0;
-    const stake = Math.max(0, Math.round(outcome * (1 - eq / 100) - royaltyCost));
-    S.worth += stake;
     S.raised += offer.amt;
     S.deals++;
-    S.result = { deal: true, who: `${inv.name} ${inv.title}`, id, amt: offer.amt, eq, royaltyCost, outcome, stake, fair: prod.fair, boost };
+    S.result = { deal: true, who: `${inv.name} ${inv.title}`, id, amt: offer.amt, eq: mine.eq, royaltyCost: mine.royaltyCost, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest };
     msg = { who: inv.name, text: 'Welcome to the pack. Let\'s get to work.', talk: id };
   } else {
-    const outcome = Math.round(prod.fair * rand(0.75, 1.05));
-    S.worth += outcome;
-    S.result = { deal: false, outcome, stake: outcome, fair: prod.fair };
+    S.result = { deal: false, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest };
     msg = { who: 'Host', text: 'You trot out with 100% of your company and no partner.', sys: true };
   }
   S.par += prod.fair;
@@ -781,7 +801,12 @@ const PANELS = {
       ? `<p>You took ${fmt(res.amt)} from ${res.who} for ${res.eq}%. With their help the company grew to <strong>${fmt(res.outcome)}</strong> (it was worth about ${fmt(res.fair)} on its own).${res.royaltyCost ? ` The royalty paid ${fmt(res.royaltyCost)} back to him out of your share.` : ''}</p>`
       : `<p>No partner, no boost. The company ended up worth <strong>${fmt(res.outcome)}</strong>, all of it yours.</p>`;
     return `<div class="card"><h2>${res.deal ? 'Deal!' : 'No deal'}</h2>${body}
-      <div class="hint">Your stake</div><div class="big">${fmt(res.stake)}</div>
+      <div class="facts">
+        <div><span>Your deal</span><b>${fmt(res.stake)}</b></div>
+        <div><span>Best deal</span><b>${fmt(res.best.stake)}</b><span>${res.best.label}</span></div>
+      </div>
+      <p class="verdict ${res.tookBest ? 'hit' : 'miss'}">${res.tookBest ? 'You took the best deal on the table!'
+        : `You got ${Math.round((res.stake / Math.max(1, res.best.stake)) * 100)}% of the best deal, ${fmt(res.best.stake - res.stake)} off.`}</p>
       <div class="row"><button class="go" id="next">${S.round >= ROUNDS ? 'See your season' : 'Next pitch'}</button></div></div>`;
   },
   end() {
@@ -796,7 +821,11 @@ const PANELS = {
         <div><span>Deals closed</span><b>${S.deals} of ${ROUNDS}</b></div>
         <div><span>Cash raised</span><b>${fmt(S.raised)}</b></div>
         <div><span>Vs. going solo</span><b>${Math.round(ratio * 100)}%</b></div>
+        <div><span>Best deals possible</span><b>${fmt(S.bestTotal)}</b></div>
+        <div><span>Best deal taken</span><b>${S.bestHits} of ${ROUNDS}</b></div>
       </div>
+      <p class="verdict ${S.worth >= S.bestTotal ? 'hit' : 'miss'}">${S.worth >= S.bestTotal ? 'You took the best deal every single pitch. Perfect season!'
+        : `You were ${fmt(S.bestTotal - S.worth)} off the best possible season: ${Math.round((S.worth / Math.max(1, S.bestTotal)) * 100)}% of it.`}</p>
       <div class="row"><button class="go" id="again">New season</button></div></div>`;
   },
 };
