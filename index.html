@@ -115,6 +115,8 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:8px 0 6px;color:var(-
 .facts div{background:var(--tan);border-radius:12px;padding:10px 12px}
 .facts b{display:block;font-size:20px;font-weight:800}
 .facts span{display:block;font-size:13px;color:var(--dim)}
+.reasons{flex-wrap:wrap}
+.reasons button{font-size:14px;padding:8px 12px}
 .hintbox{margin-top:14px;display:grid;gap:6px}
 .hintbox div{background:#fff8dc;border-radius:10px;padding:8px 12px;font-size:15px}
 .hintbox p{margin:0;font-weight:800;color:var(--grass2)}
@@ -429,6 +431,19 @@ function hintFit(val) {
   return { text: 'Your valuation is inside this range. Nice!', ok: true };
 }
 
+// How well a product fits each persona's known tastes. Drives first impressions and counters.
+function productTaste(inv, prod) {
+  if (inv.id === 'tori') return (prod.price <= 40 ? 8 : -4) + (prod.patent ? 8 : 0);
+  if (inv.id === 'shepherd') return prod.margin >= 50 ? 10 : prod.margin < 30 ? -10 : 0;
+  if (inv.id === 'cuban') return prod.sales > 500000 ? 12 : -4;
+  // Barbara starts warier than the rest, whatever the product: she makes up her mind from how you answer.
+  if (inv.id === 'poodle') return -3;
+  // Pawbert backs tech: a patent is a head start on the track.
+  if (inv.id === 'robark') return prod.patent ? 10 : -3;
+  if (inv.id === 'dobie') return (prod.margin >= 45 ? 6 : 0) + (prod.story ? 4 : 0);
+  return 0;
+}
+
 // How you come across counts extra with a founder-first investor, good or bad.
 const founderWeight = (inv) => (inv.founderFirst ? 1.4 : 1);
 
@@ -439,15 +454,7 @@ function walkIn() {
   S.mark = S.lines.length;
   for (const inv of INV) {
     let val = 40 + rand(0, 10);
-    // First impressions, from each persona's known tastes.
-    if (inv.id === 'tori') val += (prod.price <= 40 ? 8 : -4) + (prod.patent ? 8 : 0);
-    if (inv.id === 'shepherd') val += prod.margin >= 50 ? 10 : prod.margin < 30 ? -10 : 0;
-    if (inv.id === 'cuban') val += prod.sales > 500000 ? 12 : -4;
-    // Barbara starts warier than the rest, whatever the product: she makes up her mind from how you answer.
-    if (inv.id === 'poodle') val -= 3;
-    // Pawbert backs tech: a patent is a head start on the track.
-    if (inv.id === 'robark') val += prod.patent ? 10 : -3;
-    if (inv.id === 'dobie') val += (prod.margin >= 45 ? 6 : 0) + (prod.story ? 4 : 0);
+    val += productTaste(inv, prod);
     // A founder-first investor cares half as much about the price tag.
     const priceCare = inv.founderFirst ? 0.5 : 1;
     if (ratio > 1.3) val -= Math.min(35, (ratio - 1.3) * 28) * priceCare;
@@ -678,16 +685,32 @@ function makeOffers() {
   S.phase = 'offers';
 }
 
-function counter(id, wantEq) {
+// Every investor hears one counter, but only a reason that fits their values moves them.
+const COUNTER_REASONS = {
+  numbers: { label: 'My numbers back it up', say: (p) => `${fmt(p.sales)} in sales at a ${p.margin}% margin is worth more than that.` },
+  vision: { label: 'The vision is huge', say: () => 'This brand is going to be everywhere, and that equity will be worth a fortune.' },
+  story: { label: 'I\'ve built this from nothing', say: () => 'I\'ve poured everything into this. I need to keep enough to stay hungry.' },
+  humble: { label: 'Meet me in the middle', say: () => 'I really want you as a partner. Can we meet in the middle?' },
+};
+
+// How likely an investor is to accept a counter: how much they like you, how big the cut is,
+// whether your reason speaks to what they value, and whether the product suits their taste.
+function counterChance(inv, offer, wantEq, why) {
+  const willing = clamp((S.interest[inv.id] - 35) / 65, 0.05, 0.95);
+  const ratio = wantEq / offer.eq;
+  const reasonFit = (inv.w[why] * founderWeight(inv)) / 14;
+  const tasteFit = productTaste(inv, S.product) / 12;
+  return clamp(willing * ratio ** 3 + (ratio > 0.95 ? 0.3 : 0) + reasonFit * 0.3 + tasteFit * 0.15, 0.02, 0.97);
+}
+
+function counter(id, wantEq, why) {
   const offer = S.offers.find((off) => off.id === id);
   const inv = invById[id];
   offer.countered = true;
   S.counterFor = null;
   S.mark = S.lines.length;
-  S.lines.push({ me: true, text: `@${inv.name} would you do ${fmt(offer.amt)} for ${wantEq}% instead?` });
-  const willing = clamp((S.interest[id] - 35) / 65, 0.05, 0.95);
-  const ratio = wantEq / offer.eq;
-  const chance = willing * ratio ** 3 + (ratio > 0.95 ? 0.4 : 0);
+  S.lines.push({ me: true, text: `@${inv.name} would you do ${fmt(offer.amt)} for ${wantEq}% instead? ${COUNTER_REASONS[why].say(S.product)}` });
+  const chance = counterChance(inv, offer, wantEq, why);
   if (Math.random() < chance) {
     offer.eq = wantEq;
     if (offer.royaltyEq !== null) offer.royaltyEq = royaltyEquity(wantEq);
@@ -695,7 +718,8 @@ function counter(id, wantEq) {
   } else {
     offer.gone = true;
     S.interest[id] = 0;
-    S.lines.push({ who: inv.name, text: pick(['No. You got greedy. I\'m out.', 'That\'s an insult. Offer withdrawn.', 'Nope. Good luck out there.']), talk: id });
+    const clash = inv.w[why] < 0;
+    S.lines.push({ who: inv.name, text: clash ? `${pick(inv.down)} Offer withdrawn.` : pick(['No. You got greedy. I\'m out.', 'That\'s an insult. Offer withdrawn.', 'Nope. Good luck out there.']), talk: id });
   }
   render();
 }
@@ -1001,7 +1025,8 @@ function offerActions(off, inPopup) {
   const counterUI = showCounter ? `
     <label for="ceq">Counter at <span id="ceqL">${Math.max(1, off.eq - 5)}%</span></label>
     <input type="range" id="ceq" min="1" max="${off.eq - 1}" value="${Math.max(1, off.eq - 5)}">
-    <div class="row"><button class="go" data-send="${off.id}">Send counter</button><button data-cancel>Cancel</button></div>` : '';
+    <div class="hint">Give a reason. Pick one that fits what ${invById[off.id].name} values.</div>
+    <div class="row reasons">${Object.entries(COUNTER_REASONS).map(([tag, r]) => `<button class="go" data-send="${off.id}" data-why="${tag}">${r.label}</button>`).join('')}<button data-cancel>Cancel</button></div>` : '';
   return buttons + counterUI;
 }
 
@@ -1019,7 +1044,7 @@ function renderOfferPopup() {
       <div class="who"><span class="av">${avatar(inv.id)}</span>
         <div><b style="color:${CHAT_COLORS[inv.id]}">${inv.name}'s offer</b><span id="popq">${fmt(off.amt)} for ${off.eq}%</span></div></div>
       ${off.royaltyEq !== null ? `<p class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%, plus $1 a unit until he's repaid ${fmt(off.amt)}</p>` : ''}
-      <p class="hint">Growth boost ×${boostFor(off.id)}.${off.countered ? ' You\'ve already countered once.' : ' You get one counter; push too hard and they walk.'}</p>
+      <p class="hint">Growth boost ×${boostFor(off.id)}.${off.countered ? ' You\'ve already countered once.' : ' You get one counter. Back it with a reason that fits their values.'}</p>
       ${offerActions(off, true)}
     </div>`;
   if (isNew) $('#popup .dialog button.go')?.focus();
@@ -1075,7 +1100,7 @@ const PANELS = {
         ${!off.gone && off.royaltyEq !== null ? `<div class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%, plus $1 a unit until he's repaid ${fmt(off.amt)}</div>` : ''}
         ${offerActions(off, false)}</div></div>`;
     }).join('');
-    return `<h2>The offers</h2><div class="hint">A bigger growth boost grows the company more, but every point of equity you give is value you don't keep. One counter per investor; push too hard and they walk.</div>
+    return `<h2>The offers</h2><div class="hint">A bigger growth boost grows the company more, but every point of equity you give is value you don't keep. Every investor hears one counter. Back it with a reason that fits their values, or they walk.</div>
       ${cards}<div class="row"><button id="walkaway">Walk away with no deal</button></div>`;
   },
   result() {
@@ -1182,7 +1207,7 @@ $('#popup').addEventListener('click', (evt) => {
   if (el.dataset.a) answer(Number(el.dataset.q), el.dataset.a);
   else if (el.dataset.accept) settle(el.dataset.accept, 'royalty' in el.dataset);
   else if (el.dataset.counter) { S.counterFor = el.dataset.counter; render(); }
-  else if (el.dataset.send) counter(el.dataset.send, Number($('#ceq').value));
+  else if (el.dataset.send) counter(el.dataset.send, Number($('#ceq').value), el.dataset.why);
   else if ('cancel' in el.dataset) { S.counterFor = null; render(); }
   else if ('close' in el.dataset) closePopup();
 });
@@ -1219,7 +1244,7 @@ $('#panel').addEventListener('click', (evt) => {
   else if (btn.dataset.q) toggleReplies(Number(btn.dataset.q), true);
   else if (btn.dataset.accept) settle(btn.dataset.accept, 'royalty' in btn.dataset);
   else if (btn.dataset.counter) { S.counterFor = btn.dataset.counter; render(); }
-  else if (btn.dataset.send) counter(btn.dataset.send, Number($('#ceq').value));
+  else if (btn.dataset.send) counter(btn.dataset.send, Number($('#ceq').value), btn.dataset.why);
   else if ('cancel' in btn.dataset) { S.counterFor = null; render(); }
   else if (btn.id === 'walkaway') settle(null);
   else if (btn.id === 'offersNow') { S.late = []; S.replyFor = null; maybeFinishPitch(); render(); }
