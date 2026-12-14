@@ -59,6 +59,8 @@ h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
 .bubble.ask{min-height:0;text-align:left;font-weight:400;color:var(--ink);border:2px solid var(--red);box-shadow:0 0 0 4px rgba(226,70,59,.15)}
 .bubble.ask.late{border-style:dashed;border-color:#9a8f80;box-shadow:none;opacity:.92}
 .bubble.ask.late small{color:#7a6f60}
+.bubble.ask.offerq{border-color:var(--grass);box-shadow:0 0 0 4px rgba(63,155,74,.15)}
+.bubble.ask.offerq small{color:var(--grass2)}
 .bubble.ask.plea{border-color:#8a8f98;border-style:dotted;box-shadow:none;background:#f3f3f5}
 .bubble.ask.plea small{color:#5b6270}
 .bubble.ask small{display:block;margin-top:4px;font-size:13px;font-weight:800;color:var(--red)}
@@ -76,6 +78,7 @@ h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
 .dialog .who{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding-right:36px}
 .dialog .who .av{width:48px;height:48px}
 .dialog .who b{display:block;font-size:14px}
+.dialog label{margin-top:12px}
 .dialog .who #popq{font-size:18px;font-weight:700}
 .choices{display:grid;gap:8px;margin-top:14px}
 .choices button{text-align:left;background:#fff;border:2px solid var(--grass);color:var(--grass2);border-radius:14px;padding:10px 14px}
@@ -149,7 +152,7 @@ const NEXT_QUESTION_MIN = 4;
 const NEXT_QUESTION_MAX = 8;
 const MAX_OPEN = 3;
 // Bumped when the shape of saved state changes, so an old snapshot never loads into new code.
-const STATE_VERSION = 25;
+const STATE_VERSION = 26;
 // How much an investor who walked out has to like your later answers before they come back in.
 const COMEBACK_POINTS = 10;
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
@@ -172,7 +175,7 @@ const INV = [
     back: ['Alright, that\'s a real answer. I\'m back in.', 'You just changed my mind. I\'m back in.'] },
   // The warm bet-on-the-founder one: backs grit and heart over spreadsheets.
   // She'll happily make a deal, but she has the shortest fuse in the tank: her walk-out line is the highest.
-  { id: 'poodle', name: 'Barbara Pawcoran', title: 'the Poodle', boost: 1.6, greed: -0.03, outAt: 32, patience: -2, royalty: false,
+  { id: 'poodle', name: 'Barbara Roarcaron', title: 'the Poodle', boost: 1.6, greed: -0.03, outAt: 32, patience: -2, royalty: false,
     w: { numbers: -12, vision: -6, story: 14, humble: 8 },
     up: ['I bet on the person, and I like this person.', 'Oh, my tail is wagging.', 'You\'ve got grit. I can smell it.'],
     down: ['I don\'t feel your fire yet.', 'Where\'s the person behind this?', 'You sound like a spreadsheet, dear.'],
@@ -320,7 +323,7 @@ const SPRITES = {
     <ellipse cx="60" cy="62" rx="9" ry="5.5" fill="#0d0a08"/><ellipse cx="58" cy="60.5" rx="2.6" ry="1.4" fill="#4a3a2c"/>
     <path d="M60 67v6 M42 74Q50 84 60 74Q70 84 78 74" fill="none" stroke="#0d0a08" stroke-width="2.2" stroke-linecap="round"/>
     <path d="M30 29Q60 12 90 29L89 36Q60 20 31 36z" fill="#fff"/><path d="M30.5 32.5Q60 16 89.5 32.5" fill="none" stroke="#1d5fd1" stroke-width="2.2"/></svg>`,
-  // Barbara Pawcoran: a silver poodle with a pom-pom topknot, fluffy ear puffs and a double strand of pearls.
+  // Barbara Roarcaron: a silver poodle with a pom-pom topknot, fluffy ear puffs and a double strand of pearls.
   poodle: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="34" ry="5" fill="#00000030"/>
     <ellipse cx="60" cy="102" rx="28" ry="14" fill="#a9a6b6"/><g fill="#b6b3c2">${[38, 48, 60, 72, 82].map((x) => `<circle cx="${x}" cy="${92 + Math.abs(x - 60) / 6}" r="7"/>`).join('')}</g>
     <g fill="#9c99aa">${[[32, 54], [30, 66], [35, 77], [88, 54], [90, 66], [85, 77]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9"/>`).join('')}</g>
@@ -373,6 +376,7 @@ function startRound() {
   S.comeback = {};
   S.offers = [];
   S.hints = [];
+  S.offerFor = null;
   S.result = null;
   S.counterFor = null;
   render();
@@ -631,7 +635,7 @@ function makeOffers() {
     // A royalty-friendly investor also offers a second version: less equity, plus a royalty until he's repaid.
     S.offers.push({ id: inv.id, amt: S.ask.amt, eq, origEq: eq, royaltyEq: inv.royalty ? royaltyEquity(eq) : null, countered: false, gone: false });
     const terms = eq === S.ask.eq ? `I'll give you exactly what you asked: ${fmt(S.ask.amt)} for ${eq}%` : `${fmt(S.ask.amt)}, but I want ${eq}%`;
-    S.lines.push({ who: inv.name, text: inv.royalty ? `${terms}. Or I'm open to a royalty deal: ${fmt(S.ask.amt)} for just ${royaltyEquity(eq)}%, plus $1 a unit until I've made my money back.` : `${terms}.`, talk: inv.id });
+    S.lines.push({ offer: inv.id, who: inv.name, text: inv.royalty ? `${terms}. Or I'm open to a royalty deal: ${fmt(S.ask.amt)} for just ${royaltyEquity(eq)}%, plus $1 a unit until I've made my money back.` : `${terms}.`, talk: inv.id });
   }
   if (!S.offers.length) S.lines.push({ who: 'Host', text: 'Every investor is out. Ruff day.', sys: true });
   S.phase = 'offers';
@@ -650,7 +654,7 @@ function counter(id, wantEq) {
   if (Math.random() < chance) {
     offer.eq = wantEq;
     if (offer.royaltyEq !== null) offer.royaltyEq = royaltyEquity(wantEq);
-    S.lines.push({ who: inv.name, text: pick(['Fine. You drive a hard bargain.', 'Deal on those terms. Don\'t make me regret it.', 'Okay. I respect the nerve.']) + ` ${fmt(offer.amt)} for ${wantEq}%.`, talk: id });
+    S.lines.push({ offer: id, who: inv.name, text: pick(['Fine. You drive a hard bargain.', 'Deal on those terms. Don\'t make me regret it.', 'Okay. I respect the nerve.']) + ` ${fmt(offer.amt)} for ${wantEq}%.`, talk: id });
   } else {
     offer.gone = true;
     S.interest[id] = 0;
@@ -726,6 +730,7 @@ function settle(id, withRoyalty = false) {
   S.par += prod.fair;
   S.lines.push(msg);
   S.phase = 'result';
+  S.offerFor = null;
   render();
 }
 
@@ -815,6 +820,9 @@ function renderSay() {
   const extra = S.lines.length - CHAT_LIMIT;
   if (extra > 0) { S.lines.splice(0, extra); S.mark = Math.max(0, (S.mark || 0) - extra); }
   const box = $('#say');
+  // Only each investor's latest offer message is tappable, so an old price never opens.
+  const lastOffer = {};
+  S.lines.forEach((ln, i) => { if (ln.offer) lastOffer[ln.offer] = i; });
   box.innerHTML = S.lines.map((ln, i) => {
     const fresh = i >= (S.mark || 0) ? ' new' : '';
     if (ln.sys) return `<p class="sys${fresh}">${ln.text}</p>`;
@@ -824,6 +832,10 @@ function renderSay() {
     if (oq) {
       // An open question is a button: tapping it opens the multiple-choice pop-up.
       return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask" data-q="${oq.qid}" aria-haspopup="dialog">${name}${ln.text}<small>Tap to reply</small></button></div>`;
+    }
+    const off = S.phase === 'offers' && ln.offer && lastOffer[ln.offer] === i ? S.offers.find((o) => o.id === ln.offer && !o.gone) : null;
+    if (off) {
+      return `<div class="msg${fresh}"><span class="av">${avatar(ln.talk)}</span><button class="bubble ask offerq" data-offer="${off.id}" aria-haspopup="dialog">${name}${ln.text}<small>Tap to accept or counter</small></button></div>`;
     }
     const pl = S.phase === 'pitch' && ln.qid ? pleaById(ln.qid) : null;
     if (pl) {
@@ -848,6 +860,39 @@ function productCard(prod) {
     </div></div>`;
 }
 
+// Accept / counter controls for one offer. They show on its card and in its pop-up; the counter
+// slider only appears in one place at a time (the pop-up while it's open) so its id stays unique.
+function offerActions(off, inPopup) {
+  if (off.gone) return '';
+  const buttons = `<div class="row"><button class="go" data-accept="${off.id}">Accept${off.royaltyEq !== null ? ` ${off.eq}%` : ''}</button>${off.royaltyEq !== null ? `<button class="go" data-accept="${off.id}" data-royalty>Accept royalty deal</button>` : ''}${off.countered || off.eq <= 1 ? '' : `<button data-counter="${off.id}">Counter</button>`}</div>`;
+  const showCounter = S.counterFor === off.id && inPopup === (S.offerFor === off.id);
+  const counterUI = showCounter ? `
+    <label for="ceq">Counter at <span id="ceqL">${Math.max(1, off.eq - 5)}%</span></label>
+    <input type="range" id="ceq" min="1" max="${off.eq - 1}" value="${Math.max(1, off.eq - 5)}">
+    <div class="row"><button class="go" data-send="${off.id}">Send counter</button><button data-cancel>Cancel</button></div>` : '';
+  return buttons + counterUI;
+}
+
+// Tapping an investor's offer in the chat opens it as a pop-up with the same accept / counter choices.
+function renderOfferPopup() {
+  const off = S.offers.find((o) => o.id === S.offerFor);
+  if (!off || off.gone) { S.offerFor = null; $('#popup').innerHTML = ''; shownPopup = null; return; }
+  const inv = invById[off.id];
+  const key = `offer:${off.id}`;
+  const isNew = shownPopup !== key;
+  shownPopup = key;
+  $('#popup').innerHTML = `<div class="backdrop" data-close></div>
+    <div class="dialog${isNew ? ' new' : ''}" role="dialog" aria-modal="true" aria-labelledby="popq">
+      <button class="x" data-close aria-label="Close">✕</button>
+      <div class="who"><span class="av">${avatar(inv.id)}</span>
+        <div><b style="color:${CHAT_COLORS[inv.id]}">${inv.name}'s offer</b><span id="popq">${fmt(off.amt)} for ${off.eq}%</span></div></div>
+      ${off.royaltyEq !== null ? `<p class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%, plus $1 a unit until he's repaid ${fmt(off.amt)}</p>` : ''}
+      <p class="hint">Growth boost ×${boostFor(off.id)}.${off.countered ? ' You\'ve already countered once.' : ' You get one counter; push too hard and they walk.'}</p>
+      ${offerActions(off, true)}
+    </div>`;
+  if (isNew) $('#popup .dialog button.go')?.focus();
+}
+
 const PANELS = {
   ask() {
     const val = S.ask.amt / (S.ask.eq / 100);
@@ -859,12 +904,12 @@ const PANELS = {
         <input type="range" id="amt" min="25000" max="1000000" step="25000" value="${S.ask.amt}">
         <label for="eq">Equity you'll give: <span id="eqL">${S.ask.eq}%</span></label>
         <input type="range" id="eq" min="5" max="50" step="1" value="${S.ask.eq}">
+        <div class="row"><button class="go" id="walk">Trot into the tank</button></div>
         <div class="hintbox">
           ${S.hints.map((h, i) => `<div>Hint ${i + 1}: investors will likely value it between <b>${fmt(h.low)}</b> and <b>${fmt(h.high)}</b>.</div>`).join('')}
           ${S.hints.length ? `<p id="hintfit" class="${hintFit(val).ok ? '' : 'off'}">${hintFit(val).text}</p>` : ''}
           ${S.hints.length < HINT_SPREADS.length ? `<button id="hint">💡 ${S.hints.length ? 'Get a closer hint' : 'Get a hint'} (${HINT_SPREADS.length - S.hints.length} left)</button>` : ''}
         </div>
-        <div class="row"><button class="go" id="walk">Trot into the tank</button></div>
       </div>`;
   },
   pitch() {
@@ -892,16 +937,11 @@ const PANELS = {
     }
     const cards = S.offers.map((off) => {
       const inv = invById[off.id];
-      const counterUI = S.counterFor === off.id ? `
-        <label for="ceq">Counter at <span id="ceqL">${Math.max(1, off.eq - 5)}%</span></label>
-        <input type="range" id="ceq" min="1" max="${off.eq - 1}" value="${Math.max(1, off.eq - 5)}">
-        <div class="row"><button class="go" data-send="${off.id}">Send counter</button><button data-cancel>Cancel</button></div>` : '';
       return `<div class="card offer${off.gone ? ' gone' : ''}">${SPRITES[off.id]}<div>
         <strong>${inv.name} ${inv.title}</strong><span class="tag">growth boost ×${boostFor(off.id)}</span>
         <div class="big">${off.gone ? 'Withdrawn' : `${fmt(off.amt)} for ${off.eq}%`}</div>
         ${!off.gone && off.royaltyEq !== null ? `<div class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%, plus $1 a unit until he's repaid ${fmt(off.amt)}</div>` : ''}
-        ${off.gone ? '' : `<div class="row"><button class="go" data-accept="${off.id}">Accept${off.royaltyEq !== null ? ` ${off.eq}%` : ''}</button>${off.royaltyEq !== null ? `<button class="go" data-accept="${off.id}" data-royalty>Accept royalty deal</button>` : ''}${off.countered || off.eq <= 1 ? '' : `<button data-counter="${off.id}">Counter</button>`}</div>`}
-        ${counterUI}</div></div>`;
+        ${offerActions(off, false)}</div></div>`;
     }).join('');
     return `<h2>The offers</h2><div class="hint">A bigger growth boost grows the company more, but every point of equity you give is value you don't keep. One counter per investor; push too hard and they walk.</div>
       ${cards}<div class="row"><button id="walkaway">Walk away with no deal</button></div>`;
@@ -950,6 +990,7 @@ const PANELS = {
 // The multiple-choice replies for the question you tapped, as a pop-up over the game.
 let shownPopup = null;
 function renderPopup() {
+  if (S.phase === 'offers' && S.offerFor) { renderOfferPopup(); return; }
   const qid = S.phase === 'pitch' ? S.replyFor : null;
   const oq = qid ? openById(qid) : null;
   const lq = qid ? lateById(qid) : null;
@@ -979,6 +1020,7 @@ function renderPopup() {
 }
 
 function closePopup() {
+  if (S.offerFor) { S.offerFor = null; S.counterFor = null; render(); return; }
   if (S.replyFor === null) return;
   setReplyFor(null);
   render();
@@ -999,13 +1041,21 @@ $('#say').addEventListener('click', (evt) => {
   if (!btn) return;
   // Opening the replies isn't a new chat event, so stop the latest bubbles re-animating.
   if (btn.dataset.q) toggleReplies(Number(btn.dataset.q), true);
+  else if (btn.dataset.offer) { S.offerFor = btn.dataset.offer; S.counterFor = null; S.mark = S.lines.length; render(); }
 });
 
 $('#popup').addEventListener('click', (evt) => {
-  const el = evt.target.closest('[data-a], [data-close]');
+  const el = evt.target.closest('button, [data-close]');
   if (!el) return;
   if (el.dataset.a) answer(Number(el.dataset.q), el.dataset.a);
-  else closePopup();
+  else if (el.dataset.accept) settle(el.dataset.accept, 'royalty' in el.dataset);
+  else if (el.dataset.counter) { S.counterFor = el.dataset.counter; render(); }
+  else if (el.dataset.send) counter(el.dataset.send, Number($('#ceq').value));
+  else if ('cancel' in el.dataset) { S.counterFor = null; render(); }
+  else if ('close' in el.dataset) closePopup();
+});
+$('#popup').addEventListener('input', (evt) => {
+  if (evt.target.id === 'ceq') $('#ceqL').textContent = `${evt.target.value}%`;
 });
 document.addEventListener('keydown', (evt) => { if (evt.key === 'Escape') closePopup(); });
 
