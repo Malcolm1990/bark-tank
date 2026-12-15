@@ -262,7 +262,7 @@ const INV = [
     out: ['I\'ve seen a thousand pitches like this one, pup. I\'m out.', 'You\'re a hobby, not a business. I\'m out.'],
     back: ['Perhaps I was hasty, pup. I\'m back in.', 'Even an old dog can change his mind. I\'m back in.'] },
   // The branding and licensing hustler: brand, hard work, and knowing your numbers.
-  { id: 'dobie', name: 'Daymond Bone', title: 'the Doberman', boost: 1.7, greed: 0.04, outAt: 15, patience: 0, royalty: false,
+  { id: 'dobie', name: 'Canine John', title: 'the Doberman', boost: 1.7, greed: 0.04, outAt: 15, patience: 0, royalty: false,
     w: { numbers: 12, vision: 10, story: 4, humble: 2 },
     up: ['That\'s a brand talking. I like it.', 'Now that\'s hustle.', 'People don\'t buy products, they buy brands. You get it.'],
     down: ['Where\'s the brand in that?', 'Nobody outworks a founder who knows their numbers. Do you?', 'You\'re barking up the wrong tree.'],
@@ -408,7 +408,7 @@ const SPRITES = {
     <path d="M55 76q5 4 10 0" fill="none" stroke="#2a2230" stroke-width="2" stroke-linecap="round"/>
     <g fill="#fbf6ec" stroke="#d8cbb4" stroke-width=".8">${[[9, 40, 85, 9], [11, 35, 88, 14]].map(([n, x0, y0, sag]) => Array.from({ length: n }, (_, i) => { const mid = (n - 1) / 2; return `<circle cx="${x0 + i * ((120 - 2 * x0) / (n - 1))}" cy="${y0 + sag * (1 - ((i - mid) / mid) ** 2)}" r="3.2"/>`; }).join('')).join('')}</g>
     <g fill="#fff">${[[9, 40, 85, 9], [11, 35, 88, 14]].map(([n, x0, y0, sag]) => Array.from({ length: n }, (_, i) => { const mid = (n - 1) / 2; return `<circle cx="${x0 + i * ((120 - 2 * x0) / (n - 1)) - 1}" cy="${y0 + sag * (1 - ((i - mid) / mid) ** 2) - 1.1}" r="1"/>`; }).join('')).join('')}</g></svg>`,
-  // Daymond Bone is the fashion mogul, a black-and-rust Doberman: plum bomber with gold trim, white tee, gold chain,
+  // Canine John is the fashion mogul, a black-and-rust Doberman: plum bomber with gold trim, white tee, gold chain,
   // designer shades and an earring.
   dobie: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="34" ry="5" fill="#00000030"/>
     <ellipse cx="60" cy="101" rx="31" ry="15" fill="#6b2d5c"/><ellipse cx="46" cy="97" rx="12" ry="7" fill="#84406f"/>
