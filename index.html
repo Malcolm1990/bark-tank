@@ -151,22 +151,23 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 .dots i{width:12px;height:12px;border-radius:50%;background:var(--line)}
 .dots i.on{background:var(--red)}
 .tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:20px;background:var(--tan);margin-left:6px}
-#banner{position:fixed;z-index:30;left:50%;top:22%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:16px 30px;border-radius:22px;background:linear-gradient(180deg,#ffd84d,#f0a91c);border:4px solid #fff;box-shadow:0 14px 40px rgba(0,0,0,.35);color:#3a2300;text-align:center;pointer-events:none;white-space:nowrap}
+#banner{position:fixed;z-index:30;left:50%;top:22%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:16px 30px;border-radius:22px;background:linear-gradient(180deg,#ffd84d,#f0a91c);border:4px solid #fff;box-shadow:0 14px 40px rgba(0,0,0,.35);color:#3a2300;text-align:center;cursor:pointer;white-space:nowrap}
 #banner[hidden]{display:none}
 #banner b{display:block;font-family:"Lilita One",Impact,sans-serif;font-size:clamp(28px,6vw,52px);letter-spacing:.02em;line-height:1.1;text-transform:uppercase}
 #banner small{display:block;font-size:clamp(13px,2.2vw,17px);font-weight:800}
 #banner .paws{font-size:clamp(24px,5vw,40px)}
 #banner.none{background:linear-gradient(180deg,#c9c9c9,#8f8f8f);color:#222}
-#banner.show{animation:sweep 3.2s cubic-bezier(.2,.9,.3,1) forwards}
+#banner.show{animation:sweep .7s cubic-bezier(.2,.9,.3,1) forwards}
 #banner.show .paws{animation:wiggle .5s ease-in-out 4}
-@keyframes sweep{0%{transform:translateX(-50%) scale(.3) rotate(-8deg);opacity:0}12%{transform:translateX(-50%) scale(1.12) rotate(2deg);opacity:1}20%{transform:translateX(-50%) scale(1) rotate(0)}85%{transform:translateX(-50%) scale(1);opacity:1}100%{transform:translateX(-50%) scale(.9);opacity:0}}
-#term{position:fixed;z-index:25;right:max(16px,3vw);bottom:24px;width:min(420px,calc(100vw - 32px));background:#12305c;color:#fff;border-left:8px solid #ffd84d;border-radius:4px 14px 14px 4px;padding:12px 16px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);pointer-events:none}
+@keyframes sweep{0%{transform:translateX(-50%) scale(.3) rotate(-8deg);opacity:0}60%{transform:translateX(-50%) scale(1.12) rotate(2deg);opacity:1}100%{transform:translateX(-50%) scale(1) rotate(0);opacity:1}}
+.dismiss{display:block;margin-top:6px;font-size:12px;font-weight:800;opacity:.7;text-transform:uppercase;letter-spacing:.06em}
+#term{position:fixed;z-index:25;right:max(16px,3vw);bottom:24px;width:min(420px,calc(100vw - 32px));background:#12305c;color:#fff;border-left:8px solid #ffd84d;border-radius:4px 14px 14px 4px;padding:12px 16px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:pointer}
 #term[hidden]{display:none}
 #term .tab{position:absolute;top:-14px;left:-8px;background:#ffd84d;color:#12305c;font-weight:900;font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:4px}
 #term b{display:block;font-family:"Lilita One",Impact,sans-serif;font-size:24px;letter-spacing:.03em;text-transform:uppercase;color:#ffd84d;margin-top:4px}
 #term p{margin:2px 0 0;font-size:15px;line-height:1.45}
-#term.show{animation:lowerthird 7s ease forwards}
-@keyframes lowerthird{0%{transform:translateX(120%);opacity:0}7%{transform:translateX(-4%);opacity:1}10%{transform:none}90%{transform:none;opacity:1}100%{transform:translateX(120%);opacity:0}}
+#term.show{animation:lowerthird .5s ease forwards}
+@keyframes lowerthird{0%{transform:translateX(120%);opacity:0}70%{transform:translateX(-4%);opacity:1}100%{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:520px){.seats{column-gap:2px}.seat .tt{display:none}.seat .nm{font-size:10.5px;line-height:1.2;hyphens:auto;overflow-wrap:break-word}.seat .pt{font-size:11px}}
 </style>
@@ -837,15 +838,13 @@ function revealOffers(count) {
   const banner = $('#banner');
   banner.className = count ? 'win' : 'none';
   banner.innerHTML = count
-    ? `<span class="paws">🐾</span><div><b>The offers are in!</b><small>${count === 1 ? '1 investor wants' : `${count} investors want`} a piece of your company</small></div><span class="paws">🐾</span>`
-    : `<div><b>Nobody bit</b><small>Every investor is out</small></div>`;
+    ? `<span class="paws">🐾</span><div><b>The offers are in!</b><small>${count === 1 ? '1 investor wants' : `${count} investors want`} a piece of your company</small><span class="dismiss">Tap to close</span></div><span class="paws">🐾</span>`
+    : `<div><b>Nobody bit</b><small>Every investor is out</small><span class="dismiss">Tap to close</span></div>`;
   banner.hidden = false;
   // Restart the animation even if the banner was showing a moment ago.
   void banner.offsetWidth;
   banner.classList.add('show');
   playNotes(count ? FANFARE : SAD_TROMBONE, count ? 'triangle' : 'sawtooth', count ? 0.18 : 0.08);
-  clearTimeout(revealOffers.timer);
-  revealOffers.timer = setTimeout(() => { banner.hidden = true; }, 3200);
 }
 
 // Every investor hears one counter, but only a reason that fits their values moves them.
@@ -1470,23 +1469,25 @@ function explainNewTerms() {
     }
   }
   if (!termShowing) showNextTerm();
+  else if (termQueue.length) $('#term .dismiss').textContent = 'Tap for the next term';
 }
 
 const termQueue = [];
 let termShowing = false;
-// One caption at a time, each up long enough to read, like the captions on TV.
+// One caption at a time; each stays up until the player taps it, so nobody misses one mid-pitch.
 function showNextTerm() {
   const term = termQueue.shift();
   const box = $('#term');
   if (!term) { termShowing = false; box.hidden = true; return; }
   termShowing = true;
-  box.innerHTML = `<span class="tab">Business term</span><b>${term.name}</b><p>${term.says}</p>`;
+  box.innerHTML = `<span class="tab">Business term</span><b>${term.name}</b><p>${term.says}</p><span class="dismiss">${termQueue.length ? 'Tap for the next term' : 'Tap to close'}</span>`;
   box.hidden = false;
   box.classList.remove('show');
   void box.offsetWidth; // replays the slide-in for each caption
   box.classList.add('show');
-  setTimeout(showNextTerm, 7000);
 }
+$('#banner').addEventListener('click', () => { $('#banner').hidden = true; });
+$('#term').addEventListener('click', showNextTerm);
 
 // One delegated listener survives every re-render of the panel.
 $('#say').addEventListener('click', (evt) => {
