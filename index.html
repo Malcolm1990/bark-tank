@@ -704,6 +704,25 @@ function maybeFinishPitch() {
 
 // The royalty version gives up 8 points of equity in exchange for being repaid out of sales.
 const royaltyEquity = (eq) => Math.max(1, eq - 8);
+// How keen a royalty investor must be before he'll pitch a royalty deal instead of going out.
+const ROYALTY_RESCUE_MIN_INTEREST = 30;
+const ROYALTY_RESCUE_MAX_EQUITY = 75;
+
+// When a royalty investor is lukewarm, or the valuation is too rich for equity alone, he leads with a
+// royalty deal: getting repaid from sales first lets him take a much smaller slice. Returns true if he offered.
+function royaltyRescue(inv, lvl, prod) {
+  const view = prod.fair * (0.55 + (lvl / 100) * 0.7);
+  const eq = Math.max(S.ask.eq, Math.round((S.ask.amt / view + inv.greed) * 100));
+  const lukewarm = lvl >= ROYALTY_RESCUE_MIN_INTEREST && lvl < 45;
+  const tooRich = lvl >= 45 && eq > 55 && eq <= ROYALTY_RESCUE_MAX_EQUITY;
+  if (!lukewarm && !tooRich) return false;
+  const fullEq = Math.min(ROYALTY_RESCUE_MAX_EQUITY, eq + Math.round(rand(2, 6)));
+  const royaltyEq = Math.max(1, Math.round(fullEq * 0.55));
+  S.offers.push({ id: inv.id, madeAt: Date.now(), amt: S.ask.amt, eq: fullEq, origEq: fullEq, royaltyEq, countered: false, gone: false });
+  const opener = tooRich ? 'Your valuation is too rich for straight equity.' : 'I\'m not sold on you yet, so let\'s protect my money.';
+  S.lines.push({ offer: inv.id, who: inv.name, text: `${opener} Here\'s what I\'ll do: a royalty deal. ${fmt(S.ask.amt)} for just ${royaltyEq}%, plus $1 a unit until I\'ve made my money back. If you want straight equity, it\'s ${fullEq}%.`, talk: inv.id });
+  return true;
+}
 
 const CASH_COUNTER_CHANCE = 0.25;
 
@@ -713,6 +732,8 @@ function makeOffers() {
   for (const inv of INV) {
     const lvl = S.interest[inv.id];
     if (!lvl) continue;
+    // A royalty investor would rather pitch a royalty deal than go out, so he reaches for one first.
+    if (inv.royalty && royaltyRescue(inv, lvl, prod)) continue;
     if (lvl < 45) {
       S.interest[inv.id] = 0;
       S.lines.push({ who: inv.name, text: pick(inv.out), talk: inv.id });
