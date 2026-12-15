@@ -22,6 +22,9 @@ h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
 .stats{display:flex;gap:20px;flex-wrap:wrap}
 .stat b{display:block;font-size:20px;font-weight:800}
 .stat span{font-size:13px;opacity:.85}
+.stat b small{font-size:12px;font-weight:700;opacity:.85}
+.stat.bump b{animation:bump .6s ease-out}
+@keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.45);color:#ffd84d}100%{transform:scale(1)}}
 #stage{position:relative;overflow:hidden;padding:28px max(4vw,16px) 0;background:linear-gradient(180deg,#8fd3ff 0,var(--sky) var(--ground,62%),#7cc96f var(--ground,62%),var(--grass) 100%)}
 #stage::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 90% 16%,#ffe07a 0 30px,#fff3b8 31px 40px,transparent 41px),radial-gradient(ellipse 60px 18px at 14% 18%,#fff 98%,transparent),radial-gradient(ellipse 40px 14px at 20% 12%,#fff 98%,transparent),radial-gradient(ellipse 50px 15px at 62% 10%,#fff 98%,transparent)}
 .seats{position:relative;display:grid;align-items:end;row-gap:4px;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,2vw,24px);max-width:1000px;margin:0 auto}
@@ -1078,6 +1081,7 @@ function settle(id, withRoyalty = false) {
     const inv = invById[id];
     S.raised += offer.amt;
     S.deals++;
+    addToTotalDeals();
     S.result = { deal: true, who: `${inv.name} ${inv.title}`, id, amt: offer.amt, eq: mine.eq, royaltyCost: mine.royaltyCost, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest, possible, tookPossible, options, mineKey: mine.key };
     msg = { who: inv.name, text: 'Welcome to the pack. Let\'s get to work.', talk: id };
   } else {
@@ -1120,6 +1124,14 @@ $('#celebrate').addEventListener('click', () => { $('#celebrate').hidden = true;
 
 // Kept from the earlier version of the game so a player's best score carries over.
 const BEST_KEY = 'deepEndBest';
+// Every deal ever closed, kept across seasons so the total keeps growing.
+const TOTAL_DEALS_KEY = 'barkTankTotalDeals';
+function totalDeals() {
+  try { return Number(localStorage.getItem(TOTAL_DEALS_KEY) || 0); } catch (err) { return 0; }
+}
+function addToTotalDeals() {
+  try { localStorage.setItem(TOTAL_DEALS_KEY, String(totalDeals() + 1)); } catch (err) { /* storage may be blocked; the total is optional */ }
+}
 
 function next() {
   if (S.round >= ROUNDS) {
@@ -1147,9 +1159,12 @@ function renderStats() {
     ['Pitch', `${Math.min(S.round, ROUNDS)} / ${ROUNDS}`],
     ['Your net worth', fmt(S.worth)],
     ['Cash raised', fmt(S.raised)],
+    ['Deals', `${S.deals} <small>· ${Math.max(totalDeals(), S.deals)} total</small>`, 'deals'],
     ['Best season', bestScore() ? fmt(bestScore()) : '—'],
-  ].map(([label, val]) => `<div class="stat"><span>${label}</span><b>${val}</b></div>`).join('');
+  ].map(([label, val, key]) => `<div class="stat${key && S.deals > renderStats.shownDeals ? ' bump' : ''}"><span>${label}</span><b>${val}</b></div>`).join('');
+  renderStats.shownDeals = S.deals;
 }
+renderStats.shownDeals = Infinity;
 
 // Shown when you hover over (or tap) a dog. Looks first, then how they invest and what wins them over.
 const BIOS = {
