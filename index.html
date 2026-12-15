@@ -149,6 +149,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
 .offer{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}
 .offer svg{width:80px;height:80px}
+.offer .pics{display:flex}
+.offer.joint .pics svg{width:60px;height:60px}
+.offer.joint .pics svg+svg{margin-left:-14px}
 .offer.gone{opacity:.45}
 .dots{display:flex;gap:6px;margin:4px 0}
 .dots i{width:12px;height:12px;border-radius:50%;background:var(--line)}
@@ -166,7 +169,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 .dismiss{display:block;margin-top:6px;font-size:12px;font-weight:800;opacity:.7;text-transform:uppercase;letter-spacing:.06em}
 #celebrate{position:fixed;inset:0;z-index:35;display:grid;place-items:center;align-content:center;gap:6px;background:rgba(18,48,92,.88);cursor:pointer;overflow:hidden;text-align:center;color:#fff}
 #celebrate[hidden]{display:none}
+#celebrate .dogs{display:flex;gap:12px;justify-content:center}
 #celebrate .dog{width:min(260px,60vw);transform-origin:50% 90%}
+#celebrate .dogs .dog+.dog{animation-delay:.15s}
+#celebrate .dogs:has(.dog+.dog) .dog{width:min(200px,42vw)}
 #celebrate .dog svg{width:100%;height:auto;display:block}
 #celebrate b{font-family:"Lilita One",Impact,sans-serif;font-size:clamp(36px,8vw,64px);color:#ffd84d;text-shadow:0 4px 0 #12305c;letter-spacing:.03em;text-transform:uppercase;animation:pop .4s ease-out}
 #celebrate small{font-size:16px;font-weight:800}
@@ -736,6 +742,35 @@ function royaltyRescue(inv, lvl, prod) {
 }
 
 const CASH_COUNTER_CHANCE = 0.25;
+// Sometimes two sharks team up: one bigger offer with both their networks behind it.
+const JOINT_OFFER_CHANCE = 0.3;
+const JOINT_BOOST_BONUS = 0.25;
+const JOINT_PITCHES = [
+  (lead) => `Hold on. ${lead}, want to do this one together?`,
+  (lead) => `${lead}, this needs two of us. Let\'s team up.`,
+  (lead) => `What if we go in on this together, ${lead}?`,
+];
+const JOINT_ACCEPTS = [
+  'Let\'s do it. Together:',
+  'I like that. One offer from both of us:',
+  'Two sharks, two networks. Here\'s our offer:',
+];
+
+// Two investors with offers on the table merge them into one: the lead (the keener one) speaks for both,
+// they want a little more equity between them, and the company gets both networks.
+function formJointOffer() {
+  const live = S.offers.filter((off) => !off.gone);
+  if (live.length < 2) return;
+  const [first, second] = [...live].sort(() => Math.random() - 0.5);
+  const [lead, partner] = S.interest[first.id] >= S.interest[second.id] ? [first, second] : [second, first];
+  S.offers = S.offers.filter((off) => off !== partner);
+  const eq = Math.min(60, Math.max(lead.eq, partner.eq) + Math.round(rand(2, 5)));
+  Object.assign(lead, { amt: S.ask.amt, eq, origEq: eq, royaltyEq: null, partner: partner.id, madeAt: Date.now() });
+  const leadInv = invById[lead.id];
+  const partnerInv = invById[partner.id];
+  S.lines.push({ who: partnerInv.name, text: pick(JOINT_PITCHES)(leadInv.name), talk: partner.id });
+  S.lines.push({ offer: lead.id, who: leadInv.name, text: `${pick(JOINT_ACCEPTS)} ${fmt(lead.amt)} for ${eq}%, split between ${leadInv.name} and ${partnerInv.name}.`, talk: lead.id });
+}
 
 function makeOffers() {
   const prod = S.product;
@@ -774,6 +809,7 @@ function makeOffers() {
     else terms = `${fmt(amt)}, but I want ${eq}%`;
     S.lines.push({ offer: inv.id, who: inv.name, text: inv.royalty ? `${terms}. Or I'm open to a royalty deal: ${fmt(amt)} for just ${royaltyEquity(eq)}%, plus $1 a unit until I've made my money back.` : `${terms}.`, talk: inv.id });
   }
+  if (Math.random() < JOINT_OFFER_CHANCE) formJointOffer();
   if (!S.offers.length) S.lines.push({ who: 'Host', text: 'Every investor is out. Ruff day.', sys: true });
   S.phase = 'offers';
   revealOffers(S.offers.length);
@@ -1018,7 +1054,9 @@ function counter(id, wantEq, why) {
   render();
 }
 
-const boostFor = (id) => invById[id].boost;
+// A joint deal gets the stronger network plus a bonus for having two sharks behind it.
+const dealBoost = (deal) => (deal.partner ? Math.round((Math.max(invById[deal.id].boost, invById[deal.partner].boost) + JOINT_BOOST_BONUS) * 100) / 100 : invById[deal.id].boost);
+const dealNames = (deal) => (deal.partner ? `${invById[deal.id].name} & ${invById[deal.partner].name}` : invById[deal.id].name);
 const pctOf = (part, whole) => Math.round((part / Math.max(1, whole)) * 100);
 
 // Scores a list of deals {id, amt, eq, royaltyEq} plus walking away, all with the same luck,
@@ -1028,8 +1066,8 @@ function scoreDeals(prod, deals, dealLuck, soloLuck) {
   for (const deal of deals) {
     const inv = invById[deal.id];
     // A partner's network multiplies the company; this is the core trade-off against equity given away.
-    const outcome = Math.round(prod.fair * inv.boost * dealLuck);
-    options.push({ key: `${deal.id}|eq`, label: `${inv.name}: ${fmt(deal.amt)} for ${deal.eq}%`, id: deal.id, eq: deal.eq, royaltyCost: 0, outcome, stake: Math.max(0, Math.round(outcome * (1 - deal.eq / 100))) });
+    const outcome = Math.round(prod.fair * dealBoost(deal) * dealLuck);
+    options.push({ key: `${deal.id}|eq`, label: `${dealNames(deal)}: ${fmt(deal.amt)} for ${deal.eq}%`, id: deal.id, eq: deal.eq, royaltyCost: 0, outcome, stake: Math.max(0, Math.round(outcome * (1 - deal.eq / 100))) });
     if (deal.royaltyEq !== null) {
       // A royalty deal pays the investor back out of sales first, which comes out of your share.
       options.push({ key: `${deal.id}|royalty`, label: `${inv.name}'s royalty deal: ${fmt(deal.amt)} for ${deal.royaltyEq}% + royalty`, id: deal.id, eq: deal.royaltyEq, royaltyCost: deal.amt, outcome, stake: Math.max(0, Math.round(outcome * (1 - deal.royaltyEq / 100) - deal.amt)) });
@@ -1043,7 +1081,7 @@ const bestOf = (options) => options.reduce((top, opt) => (opt.stake > top.stake 
 // The deals actually on the table. Offers lost to a failed counter still count:
 // they were there for the taking before you pushed.
 const offeredDeals = () => S.offers.map((off) => ({
-  id: off.id, amt: off.amt,
+  id: off.id, partner: off.partner, amt: off.amt,
   eq: off.gone ? off.origEq : off.eq,
   royaltyEq: off.royaltyEq === null ? null : off.gone ? royaltyEquity(off.origEq) : off.royaltyEq,
 }));
@@ -1114,8 +1152,8 @@ function settle(id, withRoyalty = false) {
     S.raised += offer.amt;
     S.deals++;
     addToTotalDeals();
-    S.result = { deal: true, who: `${inv.name} ${inv.title}`, id, amt: offer.amt, eq: mine.eq, royaltyCost: mine.royaltyCost, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest, possible, tookPossible, options, mineKey: mine.key };
-    msg = { who: inv.name, text: 'Welcome to the pack. Let\'s get to work.', talk: id };
+    S.result = { deal: true, who: offer.partner ? dealNames(offer) : `${inv.name} ${inv.title}`, id, amt: offer.amt, eq: mine.eq, royaltyCost: mine.royaltyCost, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest, possible, tookPossible, options, mineKey: mine.key };
+    msg = { who: inv.name, text: offer.partner ? `Welcome to the pack. ${invById[offer.partner].name} and I will get to work.` : 'Welcome to the pack. Let\'s get to work.', talk: id };
   } else {
     S.result = { deal: false, outcome: mine.outcome, stake: mine.stake, fair: prod.fair, best, tookBest, possible, tookPossible, options, mineKey: mine.key };
     msg = { who: 'Host', text: 'You trot out with 100% of your company and no partner.', sys: true };
@@ -1125,7 +1163,7 @@ function settle(id, withRoyalty = false) {
   S.phase = 'result';
   S.offerFor = null;
   render();
-  if (id) celebrateDeal(id);
+  if (id) celebrateDeal(id, S.offers.find((off) => off.id === id)?.partner);
 }
 
 // When a deal is struck, the investor's dog celebrates with the next dance in the list,
@@ -1142,13 +1180,15 @@ const DANCES = [
 const DEAL_JINGLE = [[587, 0, 0.12], [740, 0.12, 0.12], [880, 0.24, 0.12], [1175, 0.36, 0.5], [880, 0.36, 0.5]];
 let danceIndex = Math.floor(Math.random() * DANCES.length);
 
-function celebrateDeal(id) {
+function celebrateDeal(id, partnerId) {
   const dance = DANCES[danceIndex];
   danceIndex = (danceIndex + 1) % DANCES.length;
   const inv = invById[id];
   const paws = Array.from({ length: 14 }, () => `<span class="confetti" style="left:${rand(0, 96)}%;animation-duration:${rand(2.5, 5)}s;animation-delay:${rand(-5, 0)}s">${Math.random() < 0.5 ? '🐾' : '🦴'}</span>`).join('');
   const box = $('#celebrate');
-  box.innerHTML = `${paws}<div class="dog ${dance.cls}">${SPRITES[id]}</div><b>It's a deal!</b><small>${inv.name}: ${dance.cheer}</small><span class="dismiss">Tap to close</span>`;
+  const dogs = [id, partnerId].filter(Boolean).map((dogId) => `<div class="dog ${dance.cls}">${SPRITES[dogId]}</div>`).join('');
+  const names = partnerId ? `${inv.name} & ${invById[partnerId].name}` : inv.name;
+  box.innerHTML = `${paws}<div class="dogs">${dogs}</div><b>It's a deal!</b><small>${names}: ${dance.cheer}</small><span class="dismiss">Tap to close</span>`;
   box.hidden = false;
   playNotes(DEAL_JINGLE, 'triangle', 0.18);
 }
@@ -1412,9 +1452,9 @@ function renderOfferPopup() {
     <div class="dialog${isNew ? ' new' : ''}" role="dialog" aria-modal="true" aria-labelledby="popq">
       <button class="x" data-close aria-label="Close">✕</button>
       <div class="who"><span class="av">${avatar(inv.id)}</span>
-        <div><b style="color:${CHAT_COLORS[inv.id]}">${inv.name}'s offer</b><span id="popq">${fmt(off.amt)} for ${off.eq}%</span></div></div>
+        <div><b style="color:${CHAT_COLORS[inv.id]}">${off.partner ? `${dealNames(off)}'s joint offer` : `${inv.name}'s offer`}</b><span id="popq">${fmt(off.amt)} for ${off.eq}%</span></div></div>
       ${off.royaltyEq !== null ? `<p class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%, plus $1 a unit until he's repaid ${fmt(off.amt)}</p>` : ''}
-      <p class="hint">Growth boost ×${boostFor(off.id)}.${off.countered ? ' You\'ve already countered once.' : ' You get one counter. Back it with a reason that fits their values.'}</p>
+      <p class="hint">Growth boost ×${dealBoost(off)}.${off.countered ? ' You\'ve already countered once.' : ' You get one counter. Back it with a reason that fits their values.'}</p>
       ${offerActions(off, true)}
     </div>`;
   if (isNew) {
@@ -1467,8 +1507,9 @@ const PANELS = {
     }
     const cards = S.offers.map((off) => {
       const inv = invById[off.id];
-      return `<div class="card offer${off.gone ? ' gone' : ''}">${SPRITES[off.id]}<div>
-        <strong>${inv.name} ${inv.title}</strong><span class="tag">growth boost ×${boostFor(off.id)}</span>
+      const heading = off.partner ? `${dealNames(off)} <span class="tag">joint offer</span>` : `${inv.name} ${inv.title}`;
+      return `<div class="card offer${off.gone ? ' gone' : ''}${off.partner ? ' joint' : ''}"><div class="pics">${SPRITES[off.id]}${off.partner ? SPRITES[off.partner] : ''}</div><div>
+        <strong>${heading}</strong><span class="tag">growth boost ×${dealBoost(off)}</span>
         <div class="big">${off.gone ? 'Withdrawn' : `${fmt(off.amt)} for ${off.eq}%`}</div>
         ${!off.gone && off.royaltyEq !== null ? `<div class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%, plus $1 a unit until he's repaid ${fmt(off.amt)}</div>` : ''}
         ${offerActions(off, false)}</div></div>`;
