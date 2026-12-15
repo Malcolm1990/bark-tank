@@ -254,13 +254,13 @@ const INV = [
     down: ['I don\'t feel your fire yet.', 'Where\'s the person behind this?', 'You sound like a spreadsheet, dear.'],
     out: ['My gut says no, and my gut is never wrong. I\'m out.', 'I don\'t feel the connection. I\'m out.'],
     back: ['Now I feel your fire. I\'m back in, dear.', 'My gut just changed its mind. I\'m back in.'] },
-  // The wise, cold, money-first elder: royalties, margins, no feelings, brutal one-liners.
+  // The sharp, cold, money-first shark: royalties, margins, no feelings, brutal one-liners.
   { id: 'shepherd', name: 'Mr. WonderFur', title: 'the German Shepherd', boost: 1.7, greed: 0.03, outAt: 15, patience: 7, royalty: true, // open to royalty deals as an alternative
     w: { numbers: 16, vision: 6, story: -10, humble: -6 },
-    up: ['In all my dog years I\'ve learned one thing: margins. Yours are lovely.', 'Ah, numbers. The only thing older and wiser than me.', 'Good. Now you\'re talking like an old dog who knows a few tricks.'],
-    down: ['I\'ve buried more businesses than bones, pup, and that answer smells like one.', 'Money doesn\'t care about your feelings, pup.', 'Spare an old dog the bedtime story. What are the margins?'],
+    up: ['I\'ve learned one thing in this business: margins. Yours are lovely.', 'Ah, numbers. My favourite language.', 'Good. Now you\'re talking like a dog who knows a few tricks.'],
+    down: ['I\'ve buried more businesses than bones, pup, and that answer smells like one.', 'Money doesn\'t care about your feelings, pup.', 'Spare me the bedtime story. What are the margins?'],
     out: ['I\'ve seen a thousand pitches like this one, pup. I\'m out.', 'You\'re a hobby, not a business. I\'m out.'],
-    back: ['Perhaps I was hasty, pup. I\'m back in.', 'Even an old dog can change his mind. I\'m back in.'] },
+    back: ['Perhaps I was hasty, pup. I\'m back in.', 'Money talks, and it just changed my mind. I\'m back in.'] },
   // The branding and licensing hustler: brand, hard work, and knowing your numbers.
   { id: 'dobie', name: 'Daymond Pawn', title: 'the Doberman', boost: 1.7, greed: 0.04, outAt: 15, patience: 0, royalty: false,
     w: { numbers: 12, vision: 10, story: 4, humble: 2 },
@@ -365,8 +365,8 @@ const SPRITES = {
     <path d="M52 74q8 7 16 0" fill="none" stroke="#2a1a10" stroke-width="2" stroke-linecap="round"/>
     <path d="M34 46Q34 14 60 14Q86 14 86 46Q60 36 34 46z" fill="#111"/><path d="M42 24Q60 17 78 24" fill="none" stroke="#38e1ff" stroke-width="3"/>
     <path d="M36 46Q60 34 84 46L83 50Q60 40 37 50z" fill="#3a3f47"/><path d="M38 47Q60 36 82 47" fill="none" stroke="#38e1ff" stroke-width="1.2" opacity=".8"/></svg>`,
-  // Mr. WonderFur is a wise elderly German Shepherd: tan face, a shiny bald head, grey muzzle, bushy white brows,
-  // heavy-lidded eyes, half-moon specs, dark suit and red tie.
+  // Mr. WonderFur is a sharp German Shepherd: tan face, a shiny bald head, dark muzzle, dark brows,
+  // gold-rimmed glasses, dark suit and red tie.
   shepherd: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="36" ry="5" fill="#00000030"/>
     <ellipse cx="60" cy="102" rx="30" ry="14" fill="#23232b"/><path d="M48 89l12 15 12-15z" fill="#fff"/>
     <path d="M57 92h6l-1 4 3 9-5 4-5-4 3-9z" fill="#e2463b"/><path d="M44 90l16 18 M76 90l-16 18" stroke="#3a3a46" stroke-width="5" stroke-linecap="round"/>
@@ -374,11 +374,10 @@ const SPRITES = {
     <ellipse cx="60" cy="52" rx="24" ry="24" fill="#c98b4a"/><ellipse cx="60" cy="74" rx="14" ry="16" fill="#c98b4a"/>
     <path d="M38 42Q38 26 60 26Q82 26 82 42Q74 50 60 50Q46 50 38 42z" fill="#e9c2a0"/><ellipse cx="52" cy="33" rx="9" ry="3.5" fill="#fff" opacity=".7" transform="rotate(-10 52 33)"/><circle cx="66" cy="31" r="1.6" fill="#fff" opacity=".7"/>
     <path d="M50 62Q60 56 70 62L68 74Q60 70 52 74z" fill="#2b2420"/>
-    <ellipse cx="60" cy="81" rx="12" ry="9" fill="#b9b4b2"/><ellipse cx="60" cy="72" rx="7" ry="5" fill="#8d8789"/><path d="M55 88q5 6 10 0" fill="#d8d4d2"/>
+    <ellipse cx="60" cy="81" rx="12" ry="9" fill="#2b2420"/><ellipse cx="60" cy="72" rx="7" ry="5" fill="#3a302a"/><path d="M55 88q5 6 10 0" fill="#c98b4a"/>
     <g fill="#fff"><circle cx="50" cy="55" r="4.5"/><circle cx="70" cy="55" r="4.5"/></g><g fill="#2a1a10"><circle cx="50" cy="56.5" r="2.5"/><circle cx="70" cy="56.5" r="2.5"/></g>
-    <path d="M45.5 55.5a4.5 4.5 0 0 1 9 0z M65.5 55.5a4.5 4.5 0 0 1 9 0z" fill="#c98b4a"/>
-    <ellipse cx="48" cy="47" rx="8" ry="3.5" fill="#e3dfdd" transform="rotate(-12 48 47)"/><ellipse cx="72" cy="47" rx="8" ry="3.5" fill="#e3dfdd" transform="rotate(12 72 47)"/>
-    <path d="M43 60h14a7 5 0 0 1-14 0z M63 60h14a7 5 0 0 1-14 0z" fill="rgba(255,255,255,.18)" stroke="#d4a72c" stroke-width="1.8"/><path d="M57 60q3-2 6 0" fill="none" stroke="#d4a72c" stroke-width="1.8"/>
+    <ellipse cx="48" cy="47" rx="7" ry="2.2" fill="#2b2420" transform="rotate(-12 48 47)"/><ellipse cx="72" cy="47" rx="7" ry="2.2" fill="#2b2420" transform="rotate(12 72 47)"/>
+    <g fill="rgba(255,255,255,.18)" stroke="#d4a72c" stroke-width="1.8"><circle cx="50" cy="56" r="6.5"/><circle cx="70" cy="56" r="6.5"/></g><path d="M56.5 56q3.5-2 7 0" fill="none" stroke="#d4a72c" stroke-width="1.8"/>
     <ellipse cx="60" cy="70" rx="6" ry="4" fill="#111"/><path d="M53 82q7 5 14 0" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>`,
   // Bark Cuban is a massive fawn Mastiff: broad wrinkled head, short light fawn muzzle, heavy jowls,
   // in a blue-and-white basketball jersey (no team) and a sweatband.
@@ -1122,8 +1121,8 @@ const BIOS = {
     watch: 'Happy to make a deal, but the most likely to walk out.',
   },
   shepherd: {
-    looks: 'A wise elderly German Shepherd with a shiny bald head, a grey muzzle, bushy white brows, half-moon specs, a dark suit and a red tie.',
-    style: 'The cold, money-first elder with brutal one-liners and no time for feelings.',
+    looks: 'A sharp German Shepherd with a shiny bald head, a dark muzzle, gold-rimmed glasses, a dark suit and a red tie.',
+    style: 'The cold, money-first shark with brutal one-liners and no time for feelings.',
     likes: 'Margins and hard numbers. Open to royalty deals: less equity, plus $1 a unit until he\'s repaid.',
     watch: 'Has the most patience in the tank, but never forgets a weak number.',
   },
