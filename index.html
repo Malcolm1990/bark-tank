@@ -108,6 +108,7 @@ h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
 .dialog .who b{display:block;font-size:14px}
 .dialog label{margin-top:12px}
 .dialog .who #popq{font-size:18px;font-weight:700}
+.dialog .rush{margin:8px 0;padding:8px 12px;border-radius:10px;background:#fde8e6;color:#9b2a1f;font-weight:700;animation:pop .25s ease-out}
 .choices{display:grid;gap:8px;margin-top:14px}
 .choices button{text-align:left;background:#fff;border:2px solid var(--grass);color:var(--grass2);border-radius:14px;padding:10px 14px}
 .choices button:hover{background:var(--grass);color:#fff}
@@ -1537,7 +1538,7 @@ const PANELS = {
       <h2>${title}</h2>
       <div class="waits">${rows}${lateRows}</div>
       ${allAsked && S.late.length ? '<div class="row"><button class="go" id="offersNow">Hear the offers</button></div>' : ''}
-      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: tapping a message pauses the whole chat until you answer or close it, and the first time you choose a question it refills that investor's clock. Missed one? You can still answer it late, but every investor will judge that answer. Investors who walked out are still listening: answer to their liking and they might come back in, but most stay out. You can also tap a walk-out message to thank them for their time. Grace gets noticed. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
+      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: tapping a message pauses the whole chat until you answer or close it, and the first time you choose a question it refills that investor's clock. Read each question before you answer: reply within 2 seconds and you'll be told to calm down. Missed one? You can still answer it late, but every investor will judge that answer. Investors who walked out are still listening: answer to their liking and they might come back in, but most stay out. You can also tap a walk-out message to thank them for their time. Grace gets noticed. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
     </div>`;
   },
   offers() {
@@ -1627,6 +1628,26 @@ function stopSpeaking() {
   if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
 
+// Answering a question within 2 seconds of it opening means you didn't read it, so the investor
+// pushes back and the answer isn't sent. Thank-yous to walk-outs aren't affected.
+const RUSH_MS = 2000;
+const RUSH_LINE = 'Calm down and read this out.';
+let questionOpenedAt = 0;
+let rushedQid = null;
+
+function tryAnswer(qid, tag) {
+  const isQuestion = !pleaById(qid);
+  if (isQuestion && Date.now() - questionOpenedAt < RUSH_MS) {
+    rushedQid = qid;
+    renderPopup();
+    const oq = openById(qid) || lateById(qid);
+    if (oq) speak(oq.asker, RUSH_LINE);
+    return;
+  }
+  rushedQid = null;
+  answer(qid, tag);
+}
+
 function renderPopup() {
   if (S.phase === 'offers' && S.offerFor) { renderOfferPopup(); return; }
   const qid = S.phase === 'pitch' ? S.replyFor : null;
@@ -1650,13 +1671,15 @@ function renderPopup() {
   // Only animate when a different question opens, not on every re-render while it's up.
   const isNew = shownPopup !== qid;
   shownPopup = qid;
+  if (isNew) { questionOpenedAt = Date.now(); rushedQid = null; }
+  const rush = rushedQid === qid ? `<p class="rush"><b>${inv.name}:</b> "${RUSH_LINE}"</p>` : '';
   $('#popup').innerHTML = `<div class="backdrop" data-close></div>
     <div class="dialog${isNew ? ' new' : ''}" role="dialog" aria-modal="true" aria-labelledby="popq">
       <button class="x" data-close aria-label="Close">✕</button>
       <div class="who"><span class="av">${avatar(inv.id)}</span>
         <div><b style="color:${CHAT_COLORS[inv.id]}">${inv.name}</b><span id="popq">${prompt}</span></div>
         </div>
-      <p class="hint">${hint}</p>
+      <p class="hint">${hint}</p>${rush}
       <div class="choices">${choices.map(([tag, text]) => `<button data-a="${tag}" data-q="${qid}">${text}</button>`).join('')}</div>
     </div>`;
   if (isNew) {
@@ -1751,7 +1774,7 @@ $('#say').addEventListener('click', (evt) => {
 $('#popup').addEventListener('click', (evt) => {
   const el = evt.target.closest('button, [data-close]');
   if (!el) return;
-  if (el.dataset.a) answer(Number(el.dataset.q), el.dataset.a);
+  if (el.dataset.a) tryAnswer(Number(el.dataset.q), el.dataset.a);
   else if (el.dataset.accept) tryAccept(el.dataset.accept, 'royalty' in el.dataset);
   else if (el.dataset.counter) { S.counterFor = el.dataset.counter; S.teamFor = null; render(); }
   else if (el.dataset.team) { S.teamFor = el.dataset.team; S.counterFor = null; render(); }
