@@ -464,6 +464,7 @@ function startRound() {
   S.offerFor = null;
   S.result = null;
   S.counterFor = null;
+  S.teamFor = null;
   render();
 }
 
@@ -763,13 +764,47 @@ function formJointOffer() {
   if (live.length < 2) return;
   const [first, second] = [...live].sort(() => Math.random() - 0.5);
   const [lead, partner] = S.interest[first.id] >= S.interest[second.id] ? [first, second] : [second, first];
+  S.lines.push({ who: invById[partner.id].name, text: pick(JOINT_PITCHES)(invById[lead.id].name), talk: partner.id });
+  mergeOffers(lead, partner);
+}
+
+// Folds the partner's offer into the lead's: a little more equity between them, both networks behind you.
+function mergeOffers(lead, partner) {
   S.offers = S.offers.filter((off) => off !== partner);
   const eq = Math.min(60, Math.max(lead.eq, partner.eq) + Math.round(rand(2, 5)));
   Object.assign(lead, { amt: S.ask.amt, eq, origEq: eq, royaltyEq: null, partner: partner.id, madeAt: Date.now() });
   const leadInv = invById[lead.id];
   const partnerInv = invById[partner.id];
-  S.lines.push({ who: partnerInv.name, text: pick(JOINT_PITCHES)(leadInv.name), talk: partner.id });
   S.lines.push({ offer: lead.id, who: leadInv.name, text: `${pick(JOINT_ACCEPTS)} ${fmt(lead.amt)} for ${eq}%, split between ${leadInv.name} and ${partnerInv.name}.`, talk: lead.id });
+}
+
+// The player can ask an investor to bring in another investor who also made an offer. Keener investors
+// are likelier to agree; either one can turn it down, and then both offers simply stay on the table.
+const TEAM_ASK_NO_LEAD = ['I don\'t share my deals. My offer stands on its own.', 'No partners. You get me, or you don\'t.', 'I work alone on this one.'];
+const TEAM_ASK_NO_PARTNER = ['Thanks, but I\'d rather go it alone.', 'Not this time. I\'ll keep my own offer.', 'I don\'t see us working together on this.'];
+const TEAM_ASK_YES = ['Interesting idea.', 'I could see that working.', 'Two sharks? I like it.'];
+const teamCandidates = (off) => (off.partner ? [] : S.offers.filter((other) => other !== off && !other.gone && !other.partner));
+
+function askTeamUp(id, partnerId) {
+  const offer = S.offers.find((off) => off.id === id);
+  const partnerOffer = S.offers.find((off) => off.id === partnerId);
+  const inv = invById[id];
+  const partnerInv = invById[partnerId];
+  offer.teamAsked = true;
+  S.teamFor = null;
+  S.mark = S.lines.length;
+  S.lines.push({ me: true, text: `@${inv.name} would you go in on this with ${partnerInv.name}?` });
+  const keenness = (S.interest[id] + S.interest[partnerId] - 100) / 150;
+  if (Math.random() < clamp(0.3 + keenness, 0.1, 0.75)) {
+    S.lines.push({ who: inv.name, text: `${pick(TEAM_ASK_YES)} ${partnerInv.name}, are you in?`, talk: id });
+    S.lines.push({ who: partnerInv.name, text: 'I\'m in.', talk: partnerId });
+    mergeOffers(offer, partnerOffer);
+  } else if (Math.random() < 0.5) {
+    S.lines.push({ offer: id, who: inv.name, text: `${pick(TEAM_ASK_NO_LEAD)} ${fmt(offer.amt)} for ${offer.eq}%.`, talk: id });
+  } else {
+    S.lines.push({ offer: partnerId, who: partnerInv.name, text: `${pick(TEAM_ASK_NO_PARTNER)} ${fmt(partnerOffer.amt)} for ${partnerOffer.eq}%.`, talk: partnerId });
+  }
+  render();
 }
 
 function makeOffers() {
@@ -1430,14 +1465,18 @@ function productCard(prod) {
 // slider only appears in one place at a time (the pop-up while it's open) so its id stays unique.
 function offerActions(off, inPopup) {
   if (off.gone) return '';
-  const buttons = `<div class="row"><button class="go" data-accept="${off.id}">Accept${off.royaltyEq !== null ? ` ${off.eq}%` : ''}</button>${off.royaltyEq !== null ? `<button class="go" data-accept="${off.id}" data-royalty>Accept royalty deal</button>` : ''}${off.countered || off.eq <= 1 ? '' : `<button data-counter="${off.id}">Counter</button>`}</div>`;
+  const buttons = `<div class="row"><button class="go" data-accept="${off.id}">Accept${off.royaltyEq !== null ? ` ${off.eq}%` : ''}</button>${off.royaltyEq !== null ? `<button class="go" data-accept="${off.id}" data-royalty>Accept royalty deal</button>` : ''}${off.countered || off.eq <= 1 ? '' : `<button data-counter="${off.id}">Counter</button>`}${off.teamAsked || !teamCandidates(off).length ? '' : `<button data-team="${off.id}">Ask about a partner</button>`}</div>`;
+  const showTeam = S.teamFor === off.id && inPopup === (S.offerFor === off.id);
+  const teamUI = showTeam ? `
+    <div class="hint">Who should ${invById[off.id].name} go in with? You can only ask once.</div>
+    <div class="row reasons">${teamCandidates(off).map((other) => `<button class="go" data-teamwith="${off.id}" data-partner="${other.id}">${invById[other.id].name}</button>`).join('')}<button data-cancel>Cancel</button></div>` : '';
   const showCounter = S.counterFor === off.id && inPopup === (S.offerFor === off.id);
   const counterUI = showCounter ? `
     <label for="ceq">Counter at <span id="ceqL">${Math.max(1, off.eq - 5)}%</span></label>
     <input type="range" id="ceq" min="1" max="${off.eq - 1}" value="${Math.max(1, off.eq - 5)}">
     <div class="hint">Give a reason that fits what ${invById[off.id].name} values, or just counter with the number.</div>
     <div class="row reasons">${Object.entries(COUNTER_REASONS).map(([tag, r]) => `<button class="go" data-send="${off.id}" data-why="${tag}">${r.label}</button>`).join('')}<button data-send="${off.id}" data-why="${NO_REASON}">Just counter</button><button data-cancel>Cancel</button></div>` : '';
-  return buttons + counterUI;
+  return buttons + teamUI + counterUI;
 }
 
 // Tapping an investor's offer in the chat opens it as a pop-up with the same accept / counter choices.
@@ -1627,7 +1666,7 @@ function renderPopup() {
 }
 
 function closePopup() {
-  if (S.offerFor) { S.offerFor = null; S.counterFor = null; render(); return; }
+  if (S.offerFor) { S.offerFor = null; S.counterFor = null; S.teamFor = null; render(); return; }
   // replyFor starts out undefined before the first pitch, so treat that like no pop-up too.
   if (S.replyFor === null || S.replyFor === undefined) return;
   setReplyFor(null);
@@ -1706,7 +1745,7 @@ $('#say').addEventListener('click', (evt) => {
   if (!btn) return;
   // Opening the replies isn't a new chat event, so stop the latest bubbles re-animating.
   if (btn.dataset.q) toggleReplies(Number(btn.dataset.q), true);
-  else if (btn.dataset.offer) { S.offerFor = btn.dataset.offer; S.counterFor = null; S.mark = S.lines.length; render(); }
+  else if (btn.dataset.offer) { S.offerFor = btn.dataset.offer; S.counterFor = null; S.teamFor = null; S.mark = S.lines.length; render(); }
 });
 
 $('#popup').addEventListener('click', (evt) => {
@@ -1714,9 +1753,11 @@ $('#popup').addEventListener('click', (evt) => {
   if (!el) return;
   if (el.dataset.a) answer(Number(el.dataset.q), el.dataset.a);
   else if (el.dataset.accept) tryAccept(el.dataset.accept, 'royalty' in el.dataset);
-  else if (el.dataset.counter) { S.counterFor = el.dataset.counter; render(); }
+  else if (el.dataset.counter) { S.counterFor = el.dataset.counter; S.teamFor = null; render(); }
+  else if (el.dataset.team) { S.teamFor = el.dataset.team; S.counterFor = null; render(); }
+  else if (el.dataset.teamwith) askTeamUp(el.dataset.teamwith, el.dataset.partner);
   else if (el.dataset.send) counter(el.dataset.send, Number($('#ceq').value), el.dataset.why);
-  else if ('cancel' in el.dataset) { S.counterFor = null; render(); }
+  else if ('cancel' in el.dataset) { S.counterFor = null; S.teamFor = null; render(); }
   else if ('close' in el.dataset) closePopup();
 });
 // Hovering only enlarges a dog; clicking (or tapping) it opens their profile card, and clicking it again or anywhere else closes it.
@@ -1750,9 +1791,11 @@ $('#panel').addEventListener('click', (evt) => {
   else if (btn.id === 'hint') takeHint();
   else if (btn.dataset.q) toggleReplies(Number(btn.dataset.q), true);
   else if (btn.dataset.accept) tryAccept(btn.dataset.accept, 'royalty' in btn.dataset);
-  else if (btn.dataset.counter) { S.counterFor = btn.dataset.counter; render(); }
+  else if (btn.dataset.counter) { S.counterFor = btn.dataset.counter; S.teamFor = null; render(); }
+  else if (btn.dataset.team) { S.teamFor = btn.dataset.team; S.counterFor = null; render(); }
+  else if (btn.dataset.teamwith) askTeamUp(btn.dataset.teamwith, btn.dataset.partner);
   else if (btn.dataset.send) counter(btn.dataset.send, Number($('#ceq').value), btn.dataset.why);
-  else if ('cancel' in btn.dataset) { S.counterFor = null; render(); }
+  else if ('cancel' in btn.dataset) { S.counterFor = null; S.teamFor = null; render(); }
   else if (btn.id === 'walkaway') settle(null);
   else if (btn.id === 'offersNow') { S.late = []; S.replyFor = null; maybeFinishPitch(); render(); }
   else if (btn.id === 'next') next();
