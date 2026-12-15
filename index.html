@@ -181,7 +181,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 <section id="chat"><div class="chatbox"><div class="chathead" id="chathead"></div><div id="say" aria-live="polite"></div></div></section>
 <main id="panel"></main>
 <div id="popup"></div>
-<div id="dogcard" role="tooltip" hidden></div>
+<div id="dogcard" role="dialog" aria-label="Investor profile" hidden></div>
 <div id="banner" role="status" aria-live="polite" hidden></div>
 <div id="term" role="status" aria-live="polite" hidden></div>
 
@@ -1077,7 +1077,7 @@ function renderDogCard(id) {
     <dl><dt>Investing style</dt><dd>${bio.style}</dd><dt>Wins them over</dt><dd>${bio.likes}</dd><dt>Watch out</dt><dd>${bio.watch}</dd></dl>`;
 }
 
-// Places the profile card just under the hovered dog, kept inside the window.
+// Places the profile card just under the clicked dog, kept inside the window.
 function showDogCard(pic) {
   const card = $('#dogcard');
   card.innerHTML = renderDogCard(pic.dataset.id);
@@ -1418,7 +1418,8 @@ function renderPopup() {
 
 function closePopup() {
   if (S.offerFor) { S.offerFor = null; S.counterFor = null; render(); return; }
-  if (S.replyFor === null) return;
+  // replyFor starts out undefined before the first pitch, so treat that like no pop-up too.
+  if (S.replyFor === null || S.replyFor === undefined) return;
   setReplyFor(null);
   render();
 }
@@ -1506,30 +1507,29 @@ $('#popup').addEventListener('click', (evt) => {
   else if ('cancel' in el.dataset) { S.counterFor = null; render(); }
   else if ('close' in el.dataset) closePopup();
 });
-$('#seats').addEventListener('pointerover', (evt) => {
+// Hovering only enlarges a dog; clicking (or tapping) it opens their profile card, and clicking it again or anywhere else closes it.
+function toggleDogCard(pic) {
+  const card = $('#dogcard');
+  if (pic && (card.hidden || card.dataset.for !== pic.dataset.id)) {
+    showDogCard(pic);
+    card.dataset.for = pic.dataset.id;
+  } else {
+    hideDogCard();
+  }
+}
+document.addEventListener('click', (evt) => toggleDogCard(evt.target.closest?.('.seat.pic')));
+$('#seats').addEventListener('keydown', (evt) => {
   const pic = evt.target.closest('.seat.pic');
-  if (pic && evt.pointerType === 'mouse') showDogCard(pic);
-});
-$('#seats').addEventListener('pointerout', (evt) => {
-  const pic = evt.target.closest('.seat.pic');
-  if (pic && !pic.contains(evt.relatedTarget)) hideDogCard();
-});
-$('#seats').addEventListener('focusin', (evt) => {
-  const pic = evt.target.closest('.seat.pic');
-  if (pic) showDogCard(pic);
-});
-$('#seats').addEventListener('focusout', hideDogCard);
-// On touch screens there's no hover, so a tap shows the card and a tap anywhere else hides it.
-document.addEventListener('pointerdown', (evt) => {
-  if (evt.pointerType === 'mouse') return;
-  const pic = evt.target.closest?.('.seat.pic');
-  if (pic) showDogCard(pic); else hideDogCard();
+  if (pic && (evt.key === 'Enter' || evt.key === ' ')) {
+    evt.preventDefault();
+    toggleDogCard(pic);
+  }
 });
 window.addEventListener('scroll', hideDogCard, { passive: true });
 $('#popup').addEventListener('input', (evt) => {
   if (evt.target.id === 'ceq') $('#ceqL').textContent = `${evt.target.value}%`;
 });
-document.addEventListener('keydown', (evt) => { if (evt.key === 'Escape') closePopup(); });
+document.addEventListener('keydown', (evt) => { if (evt.key === 'Escape') { hideDogCard(); closePopup(); } });
 
 $('#panel').addEventListener('click', (evt) => {
   const btn = evt.target.closest('button');
