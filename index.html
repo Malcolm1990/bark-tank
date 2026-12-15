@@ -149,6 +149,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 .dots i{width:12px;height:12px;border-radius:50%;background:var(--line)}
 .dots i.on{background:var(--red)}
 .tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:20px;background:var(--tan);margin-left:6px}
+#banner{position:fixed;z-index:30;left:50%;top:22%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:16px 30px;border-radius:22px;background:linear-gradient(180deg,#ffd84d,#f0a91c);border:4px solid #fff;box-shadow:0 14px 40px rgba(0,0,0,.35);color:#3a2300;text-align:center;pointer-events:none;white-space:nowrap}
+#banner[hidden]{display:none}
+#banner b{display:block;font-family:"Lilita One",Impact,sans-serif;font-size:clamp(28px,6vw,52px);letter-spacing:.02em;line-height:1.1;text-transform:uppercase}
+#banner small{display:block;font-size:clamp(13px,2.2vw,17px);font-weight:800}
+#banner .paws{font-size:clamp(24px,5vw,40px)}
+#banner.none{background:linear-gradient(180deg,#c9c9c9,#8f8f8f);color:#222}
+#banner.show{animation:sweep 3.2s cubic-bezier(.2,.9,.3,1) forwards}
+#banner.show .paws{animation:wiggle .5s ease-in-out 4}
+@keyframes sweep{0%{transform:translateX(-50%) scale(.3) rotate(-8deg);opacity:0}12%{transform:translateX(-50%) scale(1.12) rotate(2deg);opacity:1}20%{transform:translateX(-50%) scale(1) rotate(0)}85%{transform:translateX(-50%) scale(1);opacity:1}100%{transform:translateX(-50%) scale(.9);opacity:0}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:520px){.seats{column-gap:2px}.seat .tt{display:none}.seat .nm{font-size:10.5px;line-height:1.2;hyphens:auto;overflow-wrap:break-word}.seat .pt{font-size:11px}}
 </style>
@@ -163,6 +172,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 <main id="panel"></main>
 <div id="popup"></div>
 <div id="dogcard" role="tooltip" hidden></div>
+<div id="banner" role="status" aria-live="polite" hidden></div>
 
 <script>
 {
@@ -683,6 +693,56 @@ function makeOffers() {
   }
   if (!S.offers.length) S.lines.push({ who: 'Host', text: 'Every investor is out. Ruff day.', sys: true });
   S.phase = 'offers';
+  revealOffers(S.offers.length);
+}
+
+// Sound effects are synthesized with the Web Audio API, so there are no audio files to load.
+let audio = null;
+// Browsers only allow sound after the player has interacted, so the audio engine starts on the first tap.
+document.addEventListener('pointerdown', () => {
+  audio ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (audio.state === 'suspended') audio.resume();
+}, { once: false, passive: true });
+
+// Plays a list of [frequency, start, length] notes, all in seconds.
+function playNotes(notes, wave = 'triangle', volume = 0.18) {
+  if (!audio) return;
+  const now = audio.currentTime;
+  for (const [freq, start, len] of notes) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = wave;
+    osc.frequency.value = freq;
+    // A quick fade in and out stops each note from clicking.
+    gain.gain.setValueAtTime(0, now + start);
+    gain.gain.linearRampToValueAtTime(volume, now + start + 0.02);
+    gain.gain.linearRampToValueAtTime(0, now + start + len);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(now + start);
+    osc.stop(now + start + len + 0.05);
+  }
+}
+
+const FANFARE = [
+  [523, 0, 0.14], [523, 0.15, 0.14], [523, 0.3, 0.14], [659, 0.45, 0.4],
+  [587, 0.9, 0.14], [659, 1.05, 0.14], [784, 1.2, 0.7], [1047, 1.2, 0.7],
+];
+const SAD_TROMBONE = [[392, 0, 0.35], [370, 0.4, 0.35], [349, 0.8, 0.35], [330, 1.2, 0.9]];
+
+// A show-style announcement when the offers are revealed: a banner sweeps across with a fanfare.
+function revealOffers(count) {
+  const banner = $('#banner');
+  banner.className = count ? 'win' : 'none';
+  banner.innerHTML = count
+    ? `<span class="paws">🐾</span><div><b>The offers are in!</b><small>${count === 1 ? '1 investor wants' : `${count} investors want`} a piece of your company</small></div><span class="paws">🐾</span>`
+    : `<div><b>Nobody bit</b><small>Every investor is out</small></div>`;
+  banner.hidden = false;
+  // Restart the animation even if the banner was showing a moment ago.
+  void banner.offsetWidth;
+  banner.classList.add('show');
+  playNotes(count ? FANFARE : SAD_TROMBONE, count ? 'triangle' : 'sawtooth', count ? 0.18 : 0.08);
+  clearTimeout(revealOffers.timer);
+  revealOffers.timer = setTimeout(() => { banner.hidden = true; }, 3200);
 }
 
 // Every investor hears one counter, but only a reason that fits their values moves them.
@@ -1304,7 +1364,7 @@ $('#seats').addEventListener('focusout', hideDogCard);
 // On touch screens there's no hover, so a tap shows the card and a tap anywhere else hides it.
 document.addEventListener('pointerdown', (evt) => {
   if (evt.pointerType === 'mouse') return;
-  const pic = evt.target.closest('.seat.pic');
+  const pic = evt.target.closest?.('.seat.pic');
   if (pic) showDogCard(pic); else hideDogCard();
 });
 window.addEventListener('scroll', hideDogCard, { passive: true });
