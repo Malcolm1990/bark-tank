@@ -122,6 +122,11 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:8px 0 6px;color:var(-
 .facts b{display:block;font-size:20px;font-weight:800}
 .facts span{display:block;font-size:13px;color:var(--dim)}
 .reasons{flex-wrap:wrap}
+.strike{margin:12px 0;padding:10px 12px;border-radius:12px;background:#fff6dd;border:2px dashed #e8b931;font-size:14px}
+.strike .row{flex-wrap:wrap;margin-top:8px}
+.strike button{display:inline-flex;align-items:center;gap:6px;font-size:14px;padding:6px 10px}
+.strike .av{width:26px;height:26px;display:inline-block}
+.strike .av svg{width:26px;height:26px}
 .reasons button{font-size:14px;padding:8px 12px}
 .hintbox{margin-top:14px;display:grid;gap:6px}
 .hintbox div{background:#fff8dc;border-radius:10px;padding:8px 12px;font-size:15px}
@@ -466,6 +471,8 @@ function startRound() {
   S.result = null;
   S.counterFor = null;
   S.teamFor = null;
+  S.strikeWith = null;
+  S.strikeTried = false;
   render();
 }
 
@@ -713,6 +720,36 @@ function afterResponse() {
   render();
 }
 
+// Mid-pitch, the player can try to close with an investor they think is biting. One try per pitch:
+// the keener the investor, the likelier they bite. A bite ends the pitch with their best, un-padded offer;
+// a miss cools them off and can make them walk.
+const STRIKE_YES = ['You read my mind. Let\'s talk numbers.', 'I was hoping you\'d say that. Let\'s deal.', 'Ha! I like your instincts. I\'m ready.'];
+const STRIKE_NO = ['Whoa, slow down. I\'m not there yet.', 'Easy, pup. You haven\'t earned that yet.', 'Bold, but no. Keep pitching.', 'Don\'t rush me.'];
+const STRIKE_MISS_COST = 12;
+const strikeChance = (id) => clamp((S.interest[id] - 55) / 35, 0.05, 0.9);
+
+function strikeDeal(id) {
+  const inv = invById[id];
+  S.strikeTried = true;
+  S.mark = S.lines.length;
+  S.lines.push({ me: true, text: `@${inv.name} I can tell you're interested. Let's make a deal right now.` });
+  if (Math.random() < strikeChance(id)) {
+    S.lines.push({ who: inv.name, text: pick(STRIKE_YES), talk: id });
+    S.lines.push({ who: 'Host', text: `${inv.name} wants to deal now. The pitch is over: here come the offers!`, sys: true });
+    S.strikeWith = id;
+    S.open = [];
+    S.late = [];
+    S.pleas = [];
+    makeOffers();
+    render();
+    return;
+  }
+  S.lines.push({ who: inv.name, text: pick(STRIKE_NO), talk: id });
+  S.interest[id] = clamp(S.interest[id] - STRIKE_MISS_COST, 1, 100);
+  S.mood[id] = (S.mood[id] ?? 0) - 1;
+  afterResponse();
+}
+
 // The pitch ends once every question has been asked and dealt with, or everyone is out.
 function maybeFinishPitch() {
   if (S.phase !== 'pitch') return;
@@ -857,9 +894,10 @@ function makeOffers() {
     eq = Math.max(eq, S.ask.eq);
     // Investors open high to leave room to haggle, so the player has a reason to counter.
     // Only a very keen investor sometimes skips the padding and gives exactly the ask.
-    const haggle = Math.max(0, Math.round(rand(2, 9) - (lvl - 45) / 12));
+    const bit = inv.id === S.strikeWith;
+    const haggle = bit ? 0 : Math.max(0, Math.round(rand(2, 9) - (lvl - 45) / 12));
     // Some investors won't put in all the cash; they offer less money for a smaller slice.
-    const cutCash = Math.random() < CASH_COUNTER_CHANCE && S.ask.amt >= 50000;
+    const cutCash = !bit && Math.random() < CASH_COUNTER_CHANCE && S.ask.amt >= 50000;
     const amt = cutCash ? Math.max(25000, Math.round((S.ask.amt * rand(0.5, 0.8)) / 25000) * 25000) : S.ask.amt;
     eq = Math.min(55, Math.max(1, Math.round((eq * amt) / S.ask.amt) + haggle));
     // A royalty-friendly investor also offers a second version: less equity, plus a royalty until he's repaid.
@@ -1563,6 +1601,8 @@ const PANELS = {
       <h2>${title}</h2>
       <div class="waits">${rows}${lateRows}</div>
       ${allAsked && S.late.length ? '<div class="row"><button class="go" id="offersNow">Hear the offers</button></div>' : ''}
+      ${S.strikeTried || !INV.some((inv) => isIn(inv.id)) ? '' : `<div class="strike"><b>Think someone's biting?</b> Try to strike a deal now. One try per pitch: if they're not ready, they cool off.
+        <div class="row">${INV.filter((inv) => isIn(inv.id)).map((inv) => `<button data-strike="${inv.id}"><span class="av">${avatar(inv.id)}</span>${inv.name}</button>`).join('')}</div></div>`}
       <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: tapping a message pauses the whole chat until you answer or close it, and the first time you choose a question it refills that investor's clock. Read each question before you answer: reply within 2 seconds and you'll be told to calm down. Missed one? You can still answer it late, but every investor will judge that answer. Investors who walked out are still listening: answer to their liking and they might come back in, but most stay out. You can also tap a walk-out message to thank them for their time. Grace gets noticed. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
     </div>`;
   },
@@ -1846,6 +1886,7 @@ $('#panel').addEventListener('click', (evt) => {
   else if ('cancel' in btn.dataset) { S.counterFor = null; S.teamFor = null; render(); }
   else if (btn.id === 'walkaway') settle(null);
   else if (btn.id === 'offersNow') { S.late = []; S.replyFor = null; maybeFinishPitch(); render(); }
+  else if (btn.dataset.strike) strikeDeal(btn.dataset.strike);
   else if (btn.id === 'next') next();
   else if (btn.id === 'again') { S = fresh(); startRound(); }
 });
