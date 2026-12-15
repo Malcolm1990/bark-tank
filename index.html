@@ -179,6 +179,13 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 #celebrate{position:fixed;inset:0;z-index:35;display:grid;place-items:center;align-content:center;gap:6px;background:rgba(18,48,92,.88);cursor:pointer;overflow:hidden;text-align:center;color:#fff}
 #celebrate[hidden]{display:none}
 #celebrate .dogs{display:flex;gap:12px;justify-content:center}
+#celebrate.perfect{background:radial-gradient(circle at 50% 40%,rgba(255,216,77,.55),rgba(18,48,92,.94) 70%)}
+#celebrate .team{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;max-width:94vw}
+#celebrate .team .dog{width:min(130px,15vw)}
+#celebrate .wave{animation:wave 1.2s ease-in-out infinite}
+@keyframes wave{0%,60%,100%{transform:translateY(0) rotate(0)}20%{transform:translateY(-46px) rotate(-6deg)}40%{transform:translateY(0) rotate(4deg)}}
+#celebrate.perfect b{font-size:clamp(44px,10vw,84px);background:linear-gradient(90deg,#fff3b0,#ffd84d,#ff9f1c,#ffd84d,#fff3b0);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 4px 0 #12305c);animation:pop .4s ease-out,shimmer 2s linear infinite}
+@keyframes shimmer{to{background-position:200% center}}
 #celebrate .dog{width:min(260px,60vw);transform-origin:50% 90%}
 #celebrate .dogs .dog+.dog{animation-delay:.15s}
 #celebrate .dogs:has(.dog+.dog) .dog{width:min(200px,42vw)}
@@ -548,6 +555,8 @@ function walkIn() {
   S.done = 0;
   S.open = [];
   S.late = [];
+  // A perfect pitch: every question answered in time, every asker liked the answer, and nobody walked out.
+  S.perfect = true;
   S.pleas = [];
   S.replyFor = null;
   S.phase = 'pitch';
@@ -606,6 +615,7 @@ function answer(qid, tag) {
     if (!isIn(inv.id)) { winBack(inv, delta); continue; }
     S.interest[inv.id] = clamp(Math.round(S.interest[inv.id] + delta), 0, 100);
     if (inv.id === oq.asker) {
+      if (delta < 0) S.perfect = false;
       S.lines.push({ who: inv.name, text: pick(delta >= 0 ? inv.up : inv.down), talk: inv.id });
       S.mood[inv.id] = (S.mood[inv.id] ?? 0) + (delta >= 0 ? 1 : -1);
     }
@@ -703,6 +713,7 @@ function timeout(qid) {
   }
   S.lines.push({ who: asker.name, text: pick(SLOW), talk: asker.id });
   S.late.push({ qid: oq.qid, qn: oq.qn, asker: oq.asker });
+  S.perfect = false;
   afterResponse();
 }
 
@@ -710,6 +721,7 @@ function afterResponse() {
   for (const inv of INV) {
     if (S.interest[inv.id] > 0 && S.interest[inv.id] < inv.outAt) {
       S.interest[inv.id] = 0;
+      S.perfect = false;
       // During the questions, a walk-out line can be answered once, with thanks for their time.
       S.qseq = (S.qseq || 0) + 1;
       const text = pick(inv.out);
@@ -748,6 +760,7 @@ function strikeDeal(id) {
     return;
   }
   S.lines.push({ who: inv.name, text: pick(STRIKE_NO), talk: id });
+  S.perfect = false;
   S.interest[id] = clamp(S.interest[id] - STRIKE_MISS_COST, 1, 100);
   S.mood[id] = (S.mood[id] ?? 0) - 1;
   afterResponse();
@@ -915,6 +928,11 @@ function makeOffers() {
   if (!S.offers.length) S.lines.push({ who: 'Host', text: 'Every investor is out. Ruff day.', sys: true });
   S.phase = 'offers';
   revealOffers(S.offers.length);
+  // Ending early with a strike skips questions, so only a pitch that ran its full course can be perfect.
+  if (S.perfect && S.asked >= S.qs.length) {
+    S.lines.push({ who: 'Host', text: '🏆 Pitch Perfect! Every question answered on time, every asker happy, nobody walked out.', sys: true });
+    celebratePerfect();
+  }
 }
 
 // Sound effects are synthesized with the Web Audio API, so there are no audio files to load.
@@ -1313,6 +1331,7 @@ function celebrateDeal(id, partnerId) {
   const inv = invById[id];
   const paws = Array.from({ length: 14 }, () => `<span class="confetti" style="left:${rand(0, 96)}%;animation-duration:${rand(2.5, 5)}s;animation-delay:${rand(-5, 0)}s">${Math.random() < 0.5 ? '🐾' : '🦴'}</span>`).join('');
   const box = $('#celebrate');
+  box.className = '';
   const dogs = [id, partnerId].filter(Boolean).map((dogId) => `<div class="dog ${dance.cls}">${SPRITES[dogId]}</div>`).join('');
   const names = partnerId ? `${inv.name} & ${invById[partnerId].name}` : inv.name;
   box.innerHTML = `${paws}<div class="dogs">${dogs}</div><b>It's a deal!</b><small>${names}: ${dance.cheer}</small><span class="dismiss">Tap to close</span>`;
@@ -1320,6 +1339,24 @@ function celebrateDeal(id, partnerId) {
   playNotes(DEAL_JINGLE, 'triangle', 0.18);
 }
 $('#celebrate').addEventListener('click', () => { $('#celebrate').hidden = true; });
+
+// A perfect pitch gets its own celebration, never seen otherwise: the whole tank does a wave together
+// under a shimmering gold banner, with falling stars and a longer fanfare.
+const PERFECT_FANFARE = [
+  [523, 0, 0.16], [659, 0.16, 0.16], [784, 0.32, 0.16], [1047, 0.48, 0.3],
+  [784, 0.85, 0.12], [1047, 1.0, 0.12], [1319, 1.15, 0.6], [1047, 1.15, 0.6], [784, 1.15, 0.6],
+  [1175, 1.9, 0.14], [1319, 2.05, 0.14], [1568, 2.2, 0.9], [1319, 2.2, 0.9], [1047, 2.2, 0.9],
+];
+
+function celebratePerfect() {
+  const stars = Array.from({ length: 26 }, () => `<span class="confetti" style="left:${rand(0, 96)}%;animation-duration:${rand(2.5, 5)}s;animation-delay:${rand(-5, 0)}s">${pick(['⭐', '✨', '🏆', '🌟'])}</span>`).join('');
+  const team = INV.map((inv, i) => `<div class="dog wave" style="animation-delay:${i * 0.12}s">${SPRITES[inv.id]}</div>`).join('');
+  const box = $('#celebrate');
+  box.className = 'perfect';
+  box.innerHTML = `${stars}<div class="team">${team}</div><b>Pitch Perfect!</b><small>Every question answered on time, every asker happy, nobody walked out.</small><span class="dismiss">Tap to close</span>`;
+  box.hidden = false;
+  playNotes(PERFECT_FANFARE, 'triangle', 0.2);
+}
 
 // Kept from the earlier version of the game so a player's best score carries over.
 const BEST_KEY = 'deepEndBest';
