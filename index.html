@@ -353,7 +353,7 @@ const SPRITES = {
     <path d="M55 77q5 4 10 0" fill="none" stroke="#2a1a10" stroke-width="2" stroke-linecap="round"/>
     <g fill="none" stroke="#e8b931" stroke-width="2.4"><circle cx="35" cy="70" r="6"/><circle cx="85" cy="70" r="6"/></g>
     <g fill="#fffaf0" stroke="#d8cbb4" stroke-width=".8">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<circle cx="${45 + i * 5}" cy="${91 + Math.abs(i - 3) * -0.8}" r="2.6"/>`).join('')}</g></svg>`,
-  // Pawbert is a golden retriever in racing gear: helmet with the visor up, red racing suit with a checkered collar, and a glowing tech chip on the chest.
+  // Pawbert is a green-eyed golden retriever in racing gear: helmet with the visor up, red racing suit with a checkered collar, and a glowing tech chip on the chest.
   robark: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="113" rx="34" ry="5" fill="#00000030"/>
     <path d="M30 116Q30 92 44 87L76 87Q90 92 90 116Q60 124 30 116z" fill="#d7261e"/><path d="M38 100l10 16 M82 100l-10 16" stroke="#fff" stroke-width="4"/>
     <g>${Array.from({ length: 8 }, (_, i) => `<rect x="${44 + i * 4}" y="86" width="4" height="4" fill="${i % 2 ? '#111' : '#fff'}"/><rect x="${44 + i * 4}" y="90" width="4" height="4" fill="${i % 2 ? '#fff' : '#111'}"/>`).join('')}</g>
@@ -361,7 +361,7 @@ const SPRITES = {
     <ellipse cx="35" cy="62" rx="11" ry="20" fill="#b97a28" transform="rotate(18 35 62)"/><ellipse cx="85" cy="62" rx="11" ry="20" fill="#b97a28" transform="rotate(-18 85 62)"/>
     <circle cx="60" cy="56" r="25" fill="#e8a948"/>
     <ellipse cx="60" cy="71" rx="14" ry="10" fill="#f5d394"/><ellipse cx="60" cy="65" rx="5.5" ry="4" fill="#2a1a10"/>
-    <g fill="#2a1a10"><circle cx="50" cy="55" r="3.8"/><circle cx="70" cy="55" r="3.8"/></g><g fill="#fff"><circle cx="51.2" cy="53.8" r="1.3"/><circle cx="71.2" cy="53.8" r="1.3"/></g>
+    <g fill="#3fa34d" stroke="#1f5e2a" stroke-width=".6"><circle cx="50" cy="55" r="3.8"/><circle cx="70" cy="55" r="3.8"/></g><g fill="#0f1a10"><circle cx="50" cy="55" r="1.9"/><circle cx="70" cy="55" r="1.9"/></g><g fill="#fff"><circle cx="51.2" cy="53.8" r="1.3"/><circle cx="71.2" cy="53.8" r="1.3"/></g>
     <path d="M52 74q8 7 16 0" fill="none" stroke="#2a1a10" stroke-width="2" stroke-linecap="round"/>
     <path d="M34 46Q34 14 60 14Q86 14 86 46Q60 36 34 46z" fill="#111"/><path d="M42 24Q60 17 78 24" fill="none" stroke="#38e1ff" stroke-width="3"/>
     <path d="M36 46Q60 34 84 46L83 50Q60 40 37 50z" fill="#3a3f47"/><path d="M38 47Q60 36 82 47" fill="none" stroke="#38e1ff" stroke-width="1.2" opacity=".8"/></svg>`,
@@ -1140,7 +1140,7 @@ const BIOS = {
     watch: 'Gives the biggest growth boost of anyone in the tank.',
   },
   robark: {
-    looks: 'A Golden Retriever in a racing helmet with the visor up and a red racing suit, with a glowing tech chip on his chest.',
+    looks: 'A green-eyed Golden Retriever in a racing helmet with the visor up and a red racing suit, with a glowing tech chip on his chest.',
     style: 'The tech and racing mogul who made his money in security software.',
     likes: 'A tech edge, patents and a big vision.',
     watch: 'Average patience, but no patent and no tech edge makes for a tough sell.',
