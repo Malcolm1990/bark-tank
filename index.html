@@ -902,6 +902,16 @@ function counterChance(inv, offer, wantEq, why) {
   return clamp(willing * ratio ** 3 + (ratio > 0.95 ? 0.3 : 0) + reasonFit * 0.3 + tasteFit * 0.15, 0.02, 0.97);
 }
 
+const OFFER_STANDS = ['No, but my offer stands.', 'I can\'t go there. My offer is still on the table.', 'Not at that number. You can still take my deal.', 'I hear you, but I\'m staying put.'];
+
+// Most investors just say no to a counter and keep their offer; only a lowball or a reason
+// that clashes with their values can make them walk.
+function walkAfterNoChance(inv, offer, wantEq, why) {
+  const clash = inv.w[why] < 0;
+  const lowball = wantEq / offer.eq < 0.6;
+  return (clash ? 0.35 : 0) + (lowball ? 0.25 : 0);
+}
+
 function counter(id, wantEq, why) {
   const offer = S.offers.find((off) => off.id === id);
   const inv = invById[id];
@@ -915,11 +925,16 @@ function counter(id, wantEq, why) {
     offer.madeAt = Date.now();
     if (offer.royaltyEq !== null) offer.royaltyEq = royaltyEquity(wantEq);
     S.lines.push({ offer: id, who: inv.name, text: pick(['Fine. You drive a hard bargain.', 'Deal on those terms. Don\'t make me regret it.', 'Okay. I respect the nerve.']) + ` ${fmt(offer.amt)} for ${wantEq}%.`, talk: id });
-  } else {
+  } else if (Math.random() < walkAfterNoChance(inv, offer, wantEq, why)) {
     offer.gone = true;
     S.interest[id] = 0;
     const clash = inv.w[why] < 0;
     S.lines.push({ who: inv.name, text: clash ? `${pick(inv.down)} Offer withdrawn.` : pick(['No. You got greedy. I\'m out.', 'That\'s an insult. Offer withdrawn.', 'Nope. Good luck out there.']), talk: id });
+  } else {
+    // Saying no to a counter doesn't end the deal: the original offer stays on the table.
+    offer.madeAt = Date.now();
+    S.interest[id] = Math.max(45, S.interest[id] - 5);
+    S.lines.push({ offer: id, who: inv.name, text: `${pick(OFFER_STANDS)} ${fmt(offer.amt)} for ${offer.eq}%.`, talk: id });
   }
   render();
 }
