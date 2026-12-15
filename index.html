@@ -884,6 +884,8 @@ function revealOffers(count) {
 }
 
 // Every investor hears one counter, but only a reason that fits their values moves them.
+// A counter can also go in with no reason: no risk of clashing with an investor's values, but no boost either.
+const NO_REASON = 'none';
 const COUNTER_REASONS = {
   numbers: { label: 'My numbers back it up', say: (p) => `${fmt(p.sales)} in sales at a ${p.margin}% margin is worth more than that.` },
   vision: { label: 'The vision is huge', say: () => 'This brand is going to be everywhere, and that equity will be worth a fortune.' },
@@ -896,7 +898,7 @@ const COUNTER_REASONS = {
 function counterChance(inv, offer, wantEq, why) {
   const willing = clamp((S.interest[inv.id] - 35) / 65, 0.05, 0.95);
   const ratio = wantEq / offer.eq;
-  const reasonFit = (inv.w[why] * founderWeight(inv)) / 14;
+  const reasonFit = why === NO_REASON ? 0 : (inv.w[why] * founderWeight(inv)) / 14;
   const tasteFit = productTaste(inv, S.product) / 12;
   return clamp(willing * ratio ** 3 + (ratio > 0.95 ? 0.3 : 0) + reasonFit * 0.3 + tasteFit * 0.15, 0.02, 0.97);
 }
@@ -906,7 +908,7 @@ const OFFER_STANDS = ['No, but my offer stands.', 'I can\'t go there. My offer i
 // Most investors just say no to a counter and keep their offer; only a lowball or a reason
 // that clashes with their values can make them walk.
 function walkAfterNoChance(inv, offer, wantEq, why) {
-  const clash = inv.w[why] < 0;
+  const clash = why !== NO_REASON && inv.w[why] < 0;
   const lowball = wantEq / offer.eq < 0.6;
   return (clash ? 0.35 : 0) + (lowball ? 0.25 : 0);
 }
@@ -917,7 +919,7 @@ function counter(id, wantEq, why) {
   offer.countered = true;
   S.counterFor = null;
   S.mark = S.lines.length;
-  S.lines.push({ me: true, text: `@${inv.name} would you do ${fmt(offer.amt)} for ${wantEq}% instead? ${COUNTER_REASONS[why].say(S.product)}` });
+  S.lines.push({ me: true, text: `@${inv.name} would you do ${fmt(offer.amt)} for ${wantEq}% instead?${why === NO_REASON ? '' : ` ${COUNTER_REASONS[why].say(S.product)}`}` });
   const chance = counterChance(inv, offer, wantEq, why);
   if (Math.random() < chance) {
     offer.eq = wantEq;
@@ -927,7 +929,7 @@ function counter(id, wantEq, why) {
   } else if (Math.random() < walkAfterNoChance(inv, offer, wantEq, why)) {
     offer.gone = true;
     S.interest[id] = 0;
-    const clash = inv.w[why] < 0;
+    const clash = why !== NO_REASON && inv.w[why] < 0;
     S.lines.push({ who: inv.name, text: clash ? `${pick(inv.down)} Offer withdrawn.` : pick(['No. You got greedy. I\'m out.', 'That\'s an insult. Offer withdrawn.', 'Nope. Good luck out there.']), talk: id });
   } else {
     // Saying no to a counter doesn't end the deal: the original offer stays on the table.
@@ -1303,8 +1305,8 @@ function offerActions(off, inPopup) {
   const counterUI = showCounter ? `
     <label for="ceq">Counter at <span id="ceqL">${Math.max(1, off.eq - 5)}%</span></label>
     <input type="range" id="ceq" min="1" max="${off.eq - 1}" value="${Math.max(1, off.eq - 5)}">
-    <div class="hint">Give a reason. Pick one that fits what ${invById[off.id].name} values.</div>
-    <div class="row reasons">${Object.entries(COUNTER_REASONS).map(([tag, r]) => `<button class="go" data-send="${off.id}" data-why="${tag}">${r.label}</button>`).join('')}<button data-cancel>Cancel</button></div>` : '';
+    <div class="hint">Give a reason that fits what ${invById[off.id].name} values, or just counter with the number.</div>
+    <div class="row reasons">${Object.entries(COUNTER_REASONS).map(([tag, r]) => `<button class="go" data-send="${off.id}" data-why="${tag}">${r.label}</button>`).join('')}<button data-send="${off.id}" data-why="${NO_REASON}">Just counter</button><button data-cancel>Cancel</button></div>` : '';
   return buttons + counterUI;
 }
 
@@ -1381,7 +1383,7 @@ const PANELS = {
         ${!off.gone && off.royaltyEq !== null ? `<div class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%, plus $1 a unit until he's repaid ${fmt(off.amt)}</div>` : ''}
         ${offerActions(off, false)}</div></div>`;
     }).join('');
-    return `<h2>The offers</h2><div class="hint">A bigger growth boost grows the company more, but every point of equity you give is value you don't keep. Every investor hears one counter. Back it with a reason that fits their values, or they walk. Offers go stale: after about 15 seconds, an investor may rethink before agreeing.</div>
+    return `<h2>The offers</h2><div class="hint">A bigger growth boost grows the company more, but every point of equity you give is value you don't keep. Every investor hears one counter. A reason that fits their values helps, one that clashes can make them walk, or you can just counter with the number. Offers go stale: after about 15 seconds, an investor may rethink before agreeing.</div>
       ${cards}<div class="row"><button id="walkaway">Walk away with no deal</button></div>`;
   },
   result() {
