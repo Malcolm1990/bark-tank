@@ -231,6 +231,9 @@ const NEXT_QUESTION_MAX = 8;
 const STATE_VERSION = 28;
 // How much an investor who walked out has to like your later answers before they come back in.
 const COMEBACK_POINTS = 10;
+// Even after you've won them over, a walked-out investor only rejoins on this roll, once per pitch.
+const COMEBACK_CHANCE = 0.25;
+const STAYING_OUT = ['Nice try, but I meant it. I\'m staying out.', 'I\'ll admit that was good. Still out.', 'You almost had me. Almost.', 'Once I\'m out, I\'m usually out.'];
 // Seconds of patience an investor gains (or loses), for the rest of the pitch, each time they like (or dislike) your answer.
 const PATIENCE_PER_ANSWER = 2;
 const MIN_PATIENCE = 3;
@@ -449,6 +452,7 @@ function startRound() {
   S.interest = {};
   S.mood = {};
   S.comeback = {};
+  S.comebackTried = {};
   S.offers = [];
   S.hints = [];
   S.offerFor = null;
@@ -616,12 +620,19 @@ function answerLate(qid, tag) {
 }
 
 // An investor who walked out is still listening. Answers they like build toward a comeback;
-// ones they don't like set it back. Enough and they rejoin, just above their walk-out line.
+// ones they don't like set it back. Enough earns one 25% shot per pitch at them rejoining, just above their walk-out line.
 function winBack(inv, delta) {
   if (S.phase !== 'pitch') return;
   S.comeback[inv.id] = Math.max(0, (S.comeback[inv.id] ?? 0) + delta);
   if (S.comeback[inv.id] < COMEBACK_POINTS) return;
   S.comeback[inv.id] = 0;
+  S.comebackTried ??= {};
+  if (S.comebackTried[inv.id]) return;
+  S.comebackTried[inv.id] = true;
+  if (Math.random() >= COMEBACK_CHANCE) {
+    S.lines.push({ who: inv.name, text: pick(STAYING_OUT), talk: inv.id });
+    return;
+  }
   S.interest[inv.id] = inv.outAt + 15;
   S.pleas = S.pleas.filter((pl) => pl.id !== inv.id);
   S.lines.push({ who: inv.name, text: pick(inv.back), talk: inv.id });
@@ -1447,7 +1458,7 @@ const PANELS = {
       <h2>${title}</h2>
       <div class="waits">${rows}${lateRows}</div>
       ${allAsked && S.late.length ? '<div class="row"><button class="go" id="offersNow">Hear the offers</button></div>' : ''}
-      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: tapping a message pauses the whole chat until you answer or close it, and the first time you choose a question it refills that investor's clock. Missed one? You can still answer it late, but every investor will judge that answer. Investors who walked out are still listening: answer to their liking and they'll come back in. You can also tap a walk-out message to thank them for their time. Grace gets noticed. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
+      <div class="hint">Questions can pile up, and every investor has a different patience (shown under each dog). Tap a question in the chat (or here) before its clock runs out: tapping a message pauses the whole chat until you answer or close it, and the first time you choose a question it refills that investor's clock. Missed one? You can still answer it late, but every investor will judge that answer. Investors who walked out are still listening: answer to their liking and they might come back in, but most stay out. You can also tap a walk-out message to thank them for their time. Grace gets noticed. Every answer you give refills everyone else's clock, and each answer an investor likes makes them 2 seconds more patient for the rest of the pitch (one they dislike costs 2 seconds).</div>
     </div>`;
   },
   offers() {
