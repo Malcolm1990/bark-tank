@@ -161,6 +161,30 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 #banner.show .paws{animation:wiggle .5s ease-in-out 4}
 @keyframes sweep{0%{transform:translateX(-50%) scale(.3) rotate(-8deg);opacity:0}60%{transform:translateX(-50%) scale(1.12) rotate(2deg);opacity:1}100%{transform:translateX(-50%) scale(1) rotate(0);opacity:1}}
 .dismiss{display:block;margin-top:6px;font-size:12px;font-weight:800;opacity:.7;text-transform:uppercase;letter-spacing:.06em}
+#celebrate{position:fixed;inset:0;z-index:35;display:grid;place-items:center;align-content:center;gap:6px;background:rgba(18,48,92,.88);cursor:pointer;overflow:hidden;text-align:center;color:#fff}
+#celebrate[hidden]{display:none}
+#celebrate .dog{width:min(260px,60vw);transform-origin:50% 90%}
+#celebrate .dog svg{width:100%;height:auto;display:block}
+#celebrate b{font-family:"Lilita One",Impact,sans-serif;font-size:clamp(36px,8vw,64px);color:#ffd84d;text-shadow:0 4px 0 #12305c;letter-spacing:.03em;text-transform:uppercase;animation:pop .4s ease-out}
+#celebrate small{font-size:16px;font-weight:800}
+#celebrate .dismiss{color:#fff}
+#celebrate .confetti{position:absolute;top:-40px;font-size:28px;animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+/* Each deal picks the next dance, so the celebration changes every time. */
+#celebrate .dance-spin{animation:dance-spin 1.4s ease-in-out infinite}
+@keyframes dance-spin{0%{transform:rotate(0)}60%,100%{transform:rotate(360deg)}}
+#celebrate .dance-flip{animation:dance-flip 1.6s ease-in-out infinite}
+@keyframes dance-flip{0%,100%{transform:translateY(0) rotate(0)}40%{transform:translateY(-120px) rotate(-180deg)}70%{transform:translateY(0) rotate(-360deg)}}
+#celebrate .dance-hop{animation:dance-hop .6s cubic-bezier(.3,0,.5,1) infinite alternate}
+@keyframes dance-hop{from{transform:translateY(0) scaleY(.9)}to{transform:translateY(-70px) scaleY(1.05)}}
+#celebrate .dance-shimmy{animation:dance-shimmy .5s ease-in-out infinite}
+@keyframes dance-shimmy{0%,100%{transform:translateX(0) skewX(0)}25%{transform:translateX(-30px) skewX(10deg)}75%{transform:translateX(30px) skewX(-10deg)}}
+#celebrate .dance-wag{animation:dance-wag .35s ease-in-out infinite alternate}
+@keyframes dance-wag{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+#celebrate .dance-boing{animation:dance-boing 1s ease-in-out infinite}
+@keyframes dance-boing{0%,100%{transform:scale(1)}30%{transform:scale(1.35,.7)}55%{transform:scale(.8,1.3)}75%{transform:scale(1.1,.95)}}
+#celebrate .dance-moonwalk{animation:dance-moonwalk 2.4s ease-in-out infinite}
+@keyframes dance-moonwalk{0%,100%{transform:translateX(-90px) scaleX(1)}45%{transform:translateX(90px) scaleX(1)}50%{transform:translateX(90px) scaleX(-1)}95%{transform:translateX(-90px) scaleX(-1)}}
 #term{position:fixed;z-index:25;right:max(16px,3vw);bottom:24px;width:min(420px,calc(100vw - 32px));background:#12305c;color:#fff;border-left:8px solid #ffd84d;border-radius:4px 14px 14px 4px;padding:12px 16px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:pointer}
 #term[hidden]{display:none}
 #term .tab{position:absolute;top:-14px;left:-8px;background:#ffd84d;color:#12305c;font-weight:900;font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:4px}
@@ -185,6 +209,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 <div id="dogcard" role="dialog" aria-label="Investor profile" hidden></div>
 <div id="banner" role="status" aria-live="polite" hidden></div>
 <div id="term" role="status" aria-live="polite" hidden></div>
+<div id="celebrate" role="status" aria-live="polite" hidden></div>
 
 <script>
 {
@@ -993,7 +1018,34 @@ function settle(id, withRoyalty = false) {
   S.phase = 'result';
   S.offerFor = null;
   render();
+  if (id) celebrateDeal(id);
 }
+
+// When a deal is struck, the investor's dog celebrates with the next dance in the list,
+// so the player sees a different one every deal. It stays up until the player taps it.
+const DANCES = [
+  { cls: 'dance-spin', cheer: 'Spin of a deal!' },
+  { cls: 'dance-flip', cheer: 'Backflip of approval!' },
+  { cls: 'dance-hop', cheer: 'Happy hops!' },
+  { cls: 'dance-shimmy', cheer: 'Deal shimmy!' },
+  { cls: 'dance-wag', cheer: 'Full-body wag!' },
+  { cls: 'dance-boing', cheer: 'Boing! It\'s a deal!' },
+  { cls: 'dance-moonwalk', cheer: 'Moonwalking to the bank!' },
+];
+const DEAL_JINGLE = [[587, 0, 0.12], [740, 0.12, 0.12], [880, 0.24, 0.12], [1175, 0.36, 0.5], [880, 0.36, 0.5]];
+let danceIndex = Math.floor(Math.random() * DANCES.length);
+
+function celebrateDeal(id) {
+  const dance = DANCES[danceIndex];
+  danceIndex = (danceIndex + 1) % DANCES.length;
+  const inv = invById[id];
+  const paws = Array.from({ length: 14 }, () => `<span class="confetti" style="left:${rand(0, 96)}%;animation-duration:${rand(2.5, 5)}s;animation-delay:${rand(-5, 0)}s">${Math.random() < 0.5 ? '🐾' : '🦴'}</span>`).join('');
+  const box = $('#celebrate');
+  box.innerHTML = `${paws}<div class="dog ${dance.cls}">${SPRITES[id]}</div><b>It's a deal!</b><small>${inv.name}: ${dance.cheer}</small><span class="dismiss">Tap to close</span>`;
+  box.hidden = false;
+  playNotes(DEAL_JINGLE, 'triangle', 0.18);
+}
+$('#celebrate').addEventListener('click', () => { $('#celebrate').hidden = true; });
 
 // Kept from the earlier version of the game so a player's best score carries over.
 const BEST_KEY = 'deepEndBest';
@@ -1530,7 +1582,7 @@ window.addEventListener('scroll', hideDogCard, { passive: true });
 $('#popup').addEventListener('input', (evt) => {
   if (evt.target.id === 'ceq') $('#ceqL').textContent = `${evt.target.value}%`;
 });
-document.addEventListener('keydown', (evt) => { if (evt.key === 'Escape') { hideDogCard(); closePopup(); } });
+document.addEventListener('keydown', (evt) => { if (evt.key === 'Escape') { hideDogCard(); $('#celebrate').hidden = true; closePopup(); } });
 
 $('#panel').addEventListener('click', (evt) => {
   const btn = evt.target.closest('button');
