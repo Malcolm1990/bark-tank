@@ -16,6 +16,8 @@ body{font:17px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
 button,input{font:inherit}
 header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between;padding:14px max(4vw,16px);background:var(--grass);color:#fff}
 h1,h2,.big{font-family:"Lilita One",Impact,sans-serif;font-weight:400;letter-spacing:.5px}
+.music{margin-left:auto;padding:6px 12px;border-radius:999px;border:2px solid #fff;background:transparent;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.music[aria-pressed="false"]{opacity:.6}
 h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
 .stats{display:flex;gap:20px;flex-wrap:wrap}
 .stat b{display:block;font-size:20px;font-weight:800}
@@ -172,6 +174,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 <body>
 <header>
   <h1>Bark Tank</h1>
+  <button id="music" class="music" aria-pressed="true" title="Theme music on or off">🔊 Music</button>
   <div class="stats" id="stats"></div>
 </header>
 <section id="stage"><div class="seats" id="seats"></div><div class="fence"></div></section>
@@ -736,6 +739,98 @@ const FANFARE = [
   [587, 0.9, 0.14], [659, 1.05, 0.14], [784, 1.2, 0.7], [1047, 1.2, 0.7],
 ];
 const SAD_TROMBONE = [[392, 0, 0.35], [370, 0.4, 0.35], [349, 0.8, 0.35], [330, 1.2, 0.9]];
+
+// An original, show-style suspense theme: a pulsing minor-key bass, kick drums and chord stabs.
+// It is scheduled a little ahead of time so the beat stays steady even when the page is busy.
+const THEME_BPM = 100;
+const THEME_STEP = 60 / THEME_BPM / 2; // one eighth note, in seconds
+const THEME_VOLUME = 0.22;
+// Four bars of eight eighth-notes each; every bar has a bass root and a three-note stab chord.
+const THEME_BARS = [
+  { bass: 73.42, chord: [293.66, 349.23, 440.0] },  // D minor
+  { bass: 73.42, chord: [293.66, 349.23, 440.0] },  // D minor
+  { bass: 58.27, chord: [233.08, 293.66, 349.23] }, // B-flat major
+  { bass: 55.0, chord: [220.0, 277.18, 329.63] },   // A major, which pulls back to D minor
+];
+const KICK_STEPS = [0, 3, 4];
+const STAB_STEPS = [0, 6];
+const MUSIC_KEY = 'barkTankMusic';
+
+let musicOn = (() => {
+  try { return localStorage.getItem(MUSIC_KEY) !== 'off'; } catch (err) { return true; }
+})();
+let musicBus = null;
+let themeStep = 0;
+let themeNextAt = 0;
+// Hot reload re-runs this script, so stop the previous loop before starting a new one.
+clearInterval(window.__themeTimer);
+
+function themeTone(freq, at, len, wave, volume, cutoff) {
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  const filter = audio.createBiquadFilter();
+  osc.type = wave;
+  osc.frequency.value = freq;
+  filter.type = 'lowpass';
+  filter.frequency.value = cutoff;
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(volume, at + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001, at + len);
+  osc.connect(filter).connect(gain).connect(musicBus);
+  osc.start(at);
+  osc.stop(at + len + 0.05);
+}
+
+// A kick drum is a sine wave that drops quickly in pitch.
+function themeKick(at) {
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.frequency.setValueAtTime(120, at);
+  osc.frequency.exponentialRampToValueAtTime(40, at + 0.25);
+  gain.gain.setValueAtTime(0.9, at);
+  gain.gain.exponentialRampToValueAtTime(0.001, at + 0.3);
+  osc.connect(gain).connect(musicBus);
+  osc.start(at);
+  osc.stop(at + 0.35);
+}
+
+function scheduleTheme() {
+  if (!audio || audio.state !== 'running') return;
+  if (!musicBus) {
+    musicBus = audio.createGain();
+    musicBus.connect(audio.destination);
+  }
+  musicBus.gain.value = musicOn ? THEME_VOLUME : 0;
+  if (!musicOn) return;
+  // After a pause (muted, or the tab was in the background), restart cleanly instead of catching up.
+  if (themeNextAt < audio.currentTime) themeNextAt = audio.currentTime + 0.05;
+  while (themeNextAt < audio.currentTime + 0.3) {
+    const bar = THEME_BARS[Math.floor(themeStep / 8) % THEME_BARS.length];
+    const beat = themeStep % 8;
+    themeTone(bar.bass, themeNextAt, THEME_STEP * 0.9, 'sawtooth', 0.5, 400);
+    if (KICK_STEPS.includes(beat)) themeKick(themeNextAt);
+    if (STAB_STEPS.includes(beat)) {
+      for (const freq of bar.chord) themeTone(freq, themeNextAt, THEME_STEP * 1.6, 'square', 0.12, 1800);
+    }
+    themeNextAt += THEME_STEP;
+    themeStep = (themeStep + 1) % (THEME_BARS.length * 8);
+  }
+}
+window.__themeTimer = setInterval(scheduleTheme, 100);
+
+function renderMusicButton() {
+  const button = $('#music');
+  button.setAttribute('aria-pressed', String(musicOn));
+  button.textContent = musicOn ? '🔊 Music' : '🔇 Music';
+}
+
+$('#music').addEventListener('click', () => {
+  musicOn = !musicOn;
+  try { localStorage.setItem(MUSIC_KEY, musicOn ? 'on' : 'off'); } catch (err) { /* optional */ }
+  if (musicBus) musicBus.gain.value = musicOn ? THEME_VOLUME : 0;
+  renderMusicButton();
+});
+renderMusicButton();
 
 // A show-style announcement when the offers are revealed: a banner sweeps across with a fanfare.
 function revealOffers(count) {
