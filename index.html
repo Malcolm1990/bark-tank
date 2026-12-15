@@ -780,7 +780,7 @@ function mergeOffers(lead, partner) {
 }
 
 // The player can ask an investor to bring in another investor who also made an offer. Keener investors
-// are likelier to agree; either one can turn it down, and then both offers simply stay on the table.
+// are likelier to agree; if either turns it down, it can backfire (see teamAskBackfire).
 const TEAM_ASK_NO_LEAD = ['I don\'t share my deals. My offer stands on its own.', 'No partners. You get me, or you don\'t.', 'I work alone on this one.'];
 const TEAM_ASK_NO_PARTNER = ['Thanks, but I\'d rather go it alone.', 'Not this time. I\'ll keep my own offer.', 'I don\'t see us working together on this.'];
 const TEAM_ASK_YES = ['Interesting idea.', 'I could see that working.', 'Two sharks? I like it.'];
@@ -801,11 +801,36 @@ function askTeamUp(id, partnerId) {
     S.lines.push({ who: partnerInv.name, text: 'I\'m in.', talk: partnerId });
     mergeOffers(offer, partnerOffer);
   } else if (Math.random() < 0.5) {
-    S.lines.push({ offer: id, who: inv.name, text: `${pick(TEAM_ASK_NO_LEAD)} ${fmt(offer.amt)} for ${offer.eq}%.`, talk: id });
+    teamAskBackfire(offer, TEAM_ASK_NO_LEAD);
   } else {
-    S.lines.push({ offer: partnerId, who: partnerInv.name, text: `${pick(TEAM_ASK_NO_PARTNER)} ${fmt(partnerOffer.amt)} for ${partnerOffer.eq}%.`, talk: partnerId });
+    teamAskBackfire(partnerOffer, TEAM_ASK_NO_PARTNER);
   }
   render();
+}
+
+// Asking for a partner is a gamble: whoever says no might shrug it off, take offense and walk,
+// or decide that sharing them costs extra.
+const TEAM_ASK_WALK = ['If you need someone else, go get them. I\'m out.', 'Shopping me around? Offer withdrawn.', 'I don\'t do group projects. I\'m out.'];
+const TEAM_ASK_PRICIER = ['You wanted to share me? That\'ll cost you.', 'Now I know you\'re shopping around. My price just went up.', 'Fine, but that little stunt costs you.'];
+const TEAM_ASK_WALK_CHANCE = 0.3;
+const TEAM_ASK_PRICIER_CHANCE = 0.2;
+
+function teamAskBackfire(off, noLines) {
+  const inv = invById[off.id];
+  const roll = Math.random();
+  if (roll < TEAM_ASK_WALK_CHANCE) {
+    off.gone = true;
+    S.interest[off.id] = 0;
+    S.lines.push({ who: inv.name, text: `${pick(noLines)} ${pick(TEAM_ASK_WALK)}`, talk: off.id });
+  } else if (roll < TEAM_ASK_WALK_CHANCE + TEAM_ASK_PRICIER_CHANCE) {
+    off.eq = Math.min(60, off.eq + Math.round(rand(3, 6)));
+    off.origEq = off.eq;
+    if (off.royaltyEq !== null) off.royaltyEq = royaltyEquity(off.eq);
+    off.madeAt = Date.now();
+    S.lines.push({ offer: off.id, who: inv.name, text: `${pick(TEAM_ASK_PRICIER)} ${fmt(off.amt)} for ${off.eq}%.`, talk: off.id });
+  } else {
+    S.lines.push({ offer: off.id, who: inv.name, text: `${pick(noLines)} ${fmt(off.amt)} for ${off.eq}%.`, talk: off.id });
+  }
 }
 
 function makeOffers() {
@@ -1469,7 +1494,7 @@ function offerActions(off, inPopup) {
   const buttons = `<div class="row"><button class="go" data-accept="${off.id}">Accept${off.royaltyEq !== null ? ` ${off.eq}%` : ''}</button>${off.royaltyEq !== null ? `<button class="go" data-accept="${off.id}" data-royalty>Accept royalty deal</button>` : ''}${off.countered || off.eq <= 1 ? '' : `<button data-counter="${off.id}">Counter</button>`}${off.teamAsked || !teamCandidates(off).length ? '' : `<button data-team="${off.id}">Ask about a partner</button>`}</div>`;
   const showTeam = S.teamFor === off.id && inPopup === (S.offerFor === off.id);
   const teamUI = showTeam ? `
-    <div class="hint">Who should ${invById[off.id].name} go in with? You can only ask once.</div>
+    <div class="hint">Who should ${invById[off.id].name} go in with? It's a gamble: if either says no, they might raise their price or walk. You can only ask once.</div>
     <div class="row reasons">${teamCandidates(off).map((other) => `<button class="go" data-teamwith="${off.id}" data-partner="${other.id}">${invById[other.id].name}</button>`).join('')}<button data-cancel>Cancel</button></div>` : '';
   const showCounter = S.counterFor === off.id && inPopup === (S.offerFor === off.id);
   const counterUI = showCounter ? `
