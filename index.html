@@ -903,7 +903,42 @@ function counterChance(inv, offer, wantEq, why) {
   return clamp(willing * ratio ** 3 + (ratio > 0.95 ? 0.3 : 0) + reasonFit * 0.3 + tasteFit * 0.15, 0.02, 0.97);
 }
 
-const OFFER_STANDS = ['No, but my offer stands.', 'I can\'t go there. My offer is still on the table.', 'Not at that number. You can still take my deal.', 'I hear you, but I\'m staying put.'];
+const OFFER_STANDS = [
+  'No, but my offer stands.',
+  'I can\'t go there. My offer is still on the table.',
+  'Not at that number. You can still take my deal.',
+  'I hear you, but I\'m staying put.',
+  'Nice try. My number hasn\'t moved.',
+  'I\'ve already been generous. The offer is what it is.',
+  'That\'s a hard no on the counter, but I\'m still in.',
+  'You\'re asking me to take all the risk for nothing. My terms stand.',
+  'I don\'t chase deals. Take mine or leave it.',
+  'Bold. Still no. My offer\'s right here when you\'re ready.',
+  'I like you, but not that much.',
+  'My bark is my bond. Same offer.',
+  'Counter declined. The clock\'s ticking on mine, though.',
+  'Ha! No. But I haven\'t gone anywhere.',
+];
+const WALK_LINES = [
+  'No. You got greedy. I\'m out.',
+  'That\'s an insult. Offer withdrawn.',
+  'Nope. Good luck out there.',
+  'You just talked yourself out of a deal. I\'m out.',
+  'I don\'t negotiate against myself. Offer gone.',
+  'Wow. I\'m pulling my offer before you ask for my house.',
+  'That number tells me we\'d never get along. I\'m out.',
+  'I was in. Now I\'m out. That\'s on you.',
+  'Greed is a bad look on a founder. Offer withdrawn.',
+];
+const MEET_PARTWAY = [
+  'Not that low. I\'ll meet you partway:',
+  'Let\'s split the difference:',
+  'You want less, I want more. Here\'s the middle:',
+  'I won\'t go there, but I\'ll move a little:',
+  'Counter to your counter:',
+];
+// When an investor turns down a counter but stays in, sometimes they come back with a number in between.
+const MEET_PARTWAY_CHANCE = 0.35;
 
 // Most investors just say no to a counter and keep their offer; only a lowball or a reason
 // that clashes with their values can make them walk.
@@ -930,12 +965,20 @@ function counter(id, wantEq, why) {
     offer.gone = true;
     S.interest[id] = 0;
     const clash = why !== NO_REASON && inv.w[why] < 0;
-    S.lines.push({ who: inv.name, text: clash ? `${pick(inv.down)} Offer withdrawn.` : pick(['No. You got greedy. I\'m out.', 'That\'s an insult. Offer withdrawn.', 'Nope. Good luck out there.']), talk: id });
+    S.lines.push({ who: inv.name, text: clash ? `${pick(inv.down)} Offer withdrawn.` : pick(WALK_LINES), talk: id });
   } else {
-    // Saying no to a counter doesn't end the deal: the original offer stays on the table.
+    // Saying no to a counter doesn't end the deal: the offer stays on the table,
+    // and sometimes the investor moves partway toward the player's number.
     offer.madeAt = Date.now();
     S.interest[id] = Math.max(45, S.interest[id] - 5);
-    S.lines.push({ offer: id, who: inv.name, text: `${pick(OFFER_STANDS)} ${fmt(offer.amt)} for ${offer.eq}%.`, talk: id });
+    const middle = Math.ceil((offer.eq + wantEq) / 2);
+    if (middle < offer.eq && Math.random() < MEET_PARTWAY_CHANCE) {
+      offer.eq = middle;
+      if (offer.royaltyEq !== null) offer.royaltyEq = royaltyEquity(middle);
+      S.lines.push({ offer: id, who: inv.name, text: `${pick(MEET_PARTWAY)} ${fmt(offer.amt)} for ${offer.eq}%.`, talk: id });
+    } else {
+      S.lines.push({ offer: id, who: inv.name, text: `${pick(OFFER_STANDS)} ${fmt(offer.amt)} for ${offer.eq}%.`, talk: id });
+    }
   }
   render();
 }
