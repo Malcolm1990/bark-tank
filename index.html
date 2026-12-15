@@ -1072,13 +1072,17 @@ const COUNTER_REASONS = {
 // They make a yes likelier but cost that equity if accepted; a counter never needs them.
 const ADVISORY_SHARES = 2;
 const ADVISORY_BOOST = 0.2;
+// A royalty restructure repays the investor's cash from sales first ($1 a unit), which protects them:
+// any investor warms to it, and a royalty investor loves it.
+const ROYALTY_BOOST = 0.2;
+const ROYALTY_FAN_BOOST = 0.35;
 
-function counterChance(inv, offer, wantEq, why, advisory = false) {
+function counterChance(inv, offer, wantEq, why, advisory = false, royalty = false) {
   const willing = clamp((S.interest[inv.id] - 35) / 65, 0.05, 0.95);
   const ratio = wantEq / offer.eq;
   const reasonFit = why === NO_REASON ? 0 : (inv.w[why] * founderWeight(inv)) / 14;
   const tasteFit = productTaste(inv, S.product) / 12;
-  return clamp(willing * ratio ** 3 + (ratio > 0.95 ? 0.3 : 0) + reasonFit * 0.3 + tasteFit * 0.15 + (advisory ? ADVISORY_BOOST : 0), 0.02, 0.97);
+  return clamp(willing * ratio ** 3 + (ratio > 0.95 ? 0.3 : 0) + reasonFit * 0.3 + tasteFit * 0.15 + (advisory ? ADVISORY_BOOST : 0) + (royalty ? (inv.royalty ? ROYALTY_FAN_BOOST : ROYALTY_BOOST) : 0), 0.02, 0.97);
 }
 
 const OFFER_STANDS = [
@@ -1126,22 +1130,35 @@ function walkAfterNoChance(inv, offer, wantEq, why) {
   return (clash ? 0.35 : 0) + (lowball ? 0.25 : 0);
 }
 
-function counter(id, wantEq, why, advisory = false) {
+function counter(id, wantEq, why, advisory = false, royalty = false) {
   const offer = S.offers.find((off) => off.id === id);
   const inv = invById[id];
   offer.countered = true;
   S.counterFor = null;
   S.mark = S.lines.length;
-  S.lines.push({ me: true, text: `@${inv.name} would you do ${fmt(offer.amt)} for ${wantEq}% instead?${why === NO_REASON ? '' : ` ${COUNTER_REASONS[why].say(S.product)}`}${advisory ? ` Plus ${ADVISORY_SHARES}% advisory shares for your guidance.` : ''}` });
-  const chance = counterChance(inv, offer, wantEq, why, advisory);
+  S.lines.push({ me: true, text: `@${inv.name} would you do ${fmt(offer.amt)} for ${wantEq}% instead?${why === NO_REASON ? '' : ` ${COUNTER_REASONS[why].say(S.product)}`}${royalty ? ` I'll pay a royalty of $1 a unit until you're repaid.` : ''}${advisory ? ` Plus ${ADVISORY_SHARES}% advisory shares for your guidance.` : ''}` });
+  const chance = counterChance(inv, offer, wantEq, why, advisory, royalty);
   if (Math.random() < chance) {
     const adv = advisory ? ADVISORY_SHARES : 0;
-    offer.eq = wantEq + adv;
-    offer.advisory = adv;
+    const total = wantEq + adv;
     offer.madeAt = Date.now();
-    if (offer.royaltyEq !== null) offer.royaltyEq = royaltyEquity(wantEq) + adv;
-    const terms = adv ? `${fmt(offer.amt)} for ${wantEq}% plus ${adv}% advisory, ${offer.eq}% in all.` : `${fmt(offer.amt)} for ${wantEq}%.`;
-    S.lines.push({ offer: id, who: inv.name, text: `${pick(adv ? ['Advisory shares? Now we\'re talking.', 'I do like being paid for my wisdom. Deal.', 'Sweetened just enough. Fine.'] : ['Fine. You drive a hard bargain.', 'Deal on those terms. Don\'t make me regret it.', 'Okay. I respect the nerve.'])} ${terms}`, talk: id });
+    const parts = [`${fmt(offer.amt)} for ${wantEq}%`];
+    if (royalty) parts.push('a $1 royalty until I\'m repaid');
+    if (adv) parts.push(`${adv}% advisory`);
+    const terms = `${parts.join(', plus ')}${adv ? `, ${total}% in all` : ''}.`;
+    if (royalty) {
+      // A royalty restructure adds a royalty version to take; the original equity offer stays alongside it.
+      offer.royaltyEq = total;
+      offer.royaltyAdvisory = adv;
+    } else {
+      offer.eq = total;
+      offer.advisory = adv;
+      if (offer.royaltyEq !== null) offer.royaltyEq = royaltyEquity(wantEq) + adv;
+    }
+    const cheers = royalty ? ['Getting my money back first? I like it.', 'A royalty keeps me safe. Deal.', 'Now that\'s a structure I can live with.']
+      : adv ? ['Advisory shares? Now we\'re talking.', 'I do like being paid for my wisdom. Deal.', 'Sweetened just enough. Fine.']
+      : ['Fine. You drive a hard bargain.', 'Deal on those terms. Don\'t make me regret it.', 'Okay. I respect the nerve.'];
+    S.lines.push({ offer: id, who: inv.name, text: `${pick(cheers)} ${terms}`, talk: id });
   } else if (Math.random() < walkAfterNoChance(inv, offer, wantEq, why)) {
     offer.gone = true;
     S.interest[id] = 0;
@@ -1540,7 +1557,7 @@ function productCard(prod) {
 // slider only appears in one place at a time (the pop-up while it's open) so its id stays unique.
 function offerActions(off, inPopup) {
   if (off.gone) return '';
-  const buttons = `<div class="row"><button class="go" data-accept="${off.id}">Accept${off.royaltyEq !== null ? ` ${off.eq}%` : ''}</button>${off.royaltyEq !== null ? `<button class="go" data-accept="${off.id}" data-royalty>Accept royalty deal</button>` : ''}${off.countered || off.eq <= 1 ? '' : `<button data-counter="${off.id}">Counter</button>`}${off.teamAsked || !teamCandidates(off).length ? '' : `<button data-team="${off.id}">Ask about a partner</button>`}</div>`;
+  const buttons = `<div class="row"><button class="go" data-accept="${off.id}">Accept${off.royaltyEq !== null ? ` ${off.eq}%` : ''}</button>${off.royaltyEq !== null ? `<button class="go" data-accept="${off.id}" data-royalty>Accept royalty deal</button>` : ''}${off.countered || off.eq <= 1 ? '' : `<button data-counter="${off.id}">Counter or restructure</button>`}${off.teamAsked || !teamCandidates(off).length ? '' : `<button data-team="${off.id}">Ask about a partner</button>`}</div>`;
   const showTeam = S.teamFor === off.id && inPopup === (S.offerFor === off.id);
   const teamUI = showTeam ? `
     <div class="hint">Who should ${invById[off.id].name} go in with? It's a gamble: if either says no, they might raise their price or walk. You can only ask once.</div>
@@ -1549,6 +1566,7 @@ function offerActions(off, inPopup) {
   const counterUI = showCounter ? `
     <label for="ceq">Counter at <span id="ceqL">${Math.max(1, off.eq - 5)}%</span></label>
     <input type="range" id="ceq" min="1" max="${off.eq - 1}" value="${Math.max(1, off.eq - 5)}">
+    <label class="adv"><input type="checkbox" id="roy"> Restructure with a royalty: $1 a unit until their ${fmt(off.amt)} is repaid (optional: protects their money so a yes is likelier, but it comes out of your share)</label>
     <label class="adv"><input type="checkbox" id="adv"> Sweeten it with ${ADVISORY_SHARES}% advisory shares for their guidance (optional: makes a yes likelier, costs ${ADVISORY_SHARES}% more if they accept)</label>
     <div class="hint">Give a reason that fits what ${invById[off.id].name} values, or just counter with the number.</div>
     <div class="row reasons">${Object.entries(COUNTER_REASONS).map(([tag, r]) => `<button class="go" data-send="${off.id}" data-why="${tag}">${r.label}</button>`).join('')}<button data-send="${off.id}" data-why="${NO_REASON}">Just counter</button><button data-cancel>Cancel</button></div>` : '';
@@ -1568,7 +1586,7 @@ function renderOfferPopup() {
       <button class="x" data-close aria-label="Close">✕</button>
       <div class="who"><span class="av">${avatar(inv.id)}</span>
         <div><b style="color:${CHAT_COLORS[inv.id]}">${off.partner ? `${dealNames(off)}'s joint offer` : `${inv.name}'s offer`}</b><span id="popq">${fmt(off.amt)} for ${off.eq}%${off.advisory ? ` <small>(incl. ${off.advisory}% advisory)</small>` : ''}</span></div></div>
-      ${off.royaltyEq !== null ? `<p class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%, plus $1 a unit until he's repaid ${fmt(off.amt)}</p>` : ''}
+      ${off.royaltyEq !== null ? `<p class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%${off.royaltyAdvisory ? ` (incl. ${off.royaltyAdvisory}% advisory)` : ''}, plus $1 a unit until they're repaid ${fmt(off.amt)}</p>` : ''}
       <p class="hint">Growth boost ×${dealBoost(off)}.${off.countered ? ' You\'ve already countered once.' : ' You get one counter. Back it with a reason that fits their values.'}</p>
       ${offerActions(off, true)}
     </div>`;
@@ -1628,7 +1646,7 @@ const PANELS = {
       return `<div class="card offer${off.gone ? ' gone' : ''}${off.partner ? ' joint' : ''}"><div class="pics">${SPRITES[off.id]}${off.partner ? SPRITES[off.partner] : ''}</div><div>
         <strong>${heading}</strong><span class="tag">growth boost ×${dealBoost(off)}</span>
         <div class="big">${off.gone ? 'Withdrawn' : `${fmt(off.amt)} for ${off.eq}%${off.advisory ? ` <small>(incl. ${off.advisory}% advisory)</small>` : ''}`}</div>
-        ${!off.gone && off.royaltyEq !== null ? `<div class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%, plus $1 a unit until he's repaid ${fmt(off.amt)}</div>` : ''}
+        ${!off.gone && off.royaltyEq !== null ? `<div class="hint">or the royalty version: ${fmt(off.amt)} for ${off.royaltyEq}%${off.royaltyAdvisory ? ` (incl. ${off.royaltyAdvisory}% advisory)` : ''}, plus $1 a unit until they're repaid ${fmt(off.amt)}</div>` : ''}
         ${offerActions(off, false)}</div></div>`;
     }).join('');
     return `<h2>The offers</h2><div class="hint">A bigger growth boost grows the company more, but every point of equity you give is value you don't keep. Every investor hears one counter. A reason that fits their values helps, one that clashes can make them walk, or you can just counter with the number. Offers go stale: after about 15 seconds, an investor may rethink before agreeing.</div>
@@ -1637,7 +1655,7 @@ const PANELS = {
   result() {
     const res = S.result;
     const body = res.deal
-      ? `<p>You took ${fmt(res.amt)} from ${res.who} for ${res.eq}%. With their help the company grew to <strong>${fmt(res.outcome)}</strong> (it was worth about ${fmt(res.fair)} on its own).${res.royaltyCost ? ` The royalty paid ${fmt(res.royaltyCost)} back to him out of your share.` : ''}</p>`
+      ? `<p>You took ${fmt(res.amt)} from ${res.who} for ${res.eq}%. With their help the company grew to <strong>${fmt(res.outcome)}</strong> (it was worth about ${fmt(res.fair)} on its own).${res.royaltyCost ? ` The royalty paid ${fmt(res.royaltyCost)} back to them out of your share.` : ''}</p>`
       : `<p>No partner, no boost. The company ended up worth <strong>${fmt(res.outcome)}</strong>, all of it yours.</p>`;
     return `<div class="card"><h2>${res.deal ? 'Deal!' : 'No deal'}</h2>${body}
       <div class="facts">
@@ -1856,7 +1874,7 @@ $('#popup').addEventListener('click', (evt) => {
   else if (el.dataset.counter) { S.counterFor = el.dataset.counter; S.teamFor = null; render(); }
   else if (el.dataset.team) { S.teamFor = el.dataset.team; S.counterFor = null; render(); }
   else if (el.dataset.teamwith) askTeamUp(el.dataset.teamwith, el.dataset.partner);
-  else if (el.dataset.send) counter(el.dataset.send, Number($('#ceq').value), el.dataset.why, $('#adv')?.checked);
+  else if (el.dataset.send) counter(el.dataset.send, Number($('#ceq').value), el.dataset.why, $('#adv')?.checked, $('#roy')?.checked);
   else if ('cancel' in el.dataset) { S.counterFor = null; S.teamFor = null; render(); }
   else if ('close' in el.dataset) closePopup();
 });
@@ -1894,7 +1912,7 @@ $('#panel').addEventListener('click', (evt) => {
   else if (btn.dataset.counter) { S.counterFor = btn.dataset.counter; S.teamFor = null; render(); }
   else if (btn.dataset.team) { S.teamFor = btn.dataset.team; S.counterFor = null; render(); }
   else if (btn.dataset.teamwith) askTeamUp(btn.dataset.teamwith, btn.dataset.partner);
-  else if (btn.dataset.send) counter(btn.dataset.send, Number($('#ceq').value), btn.dataset.why, $('#adv')?.checked);
+  else if (btn.dataset.send) counter(btn.dataset.send, Number($('#ceq').value), btn.dataset.why, $('#adv')?.checked, $('#roy')?.checked);
   else if ('cancel' in btn.dataset) { S.counterFor = null; S.teamFor = null; render(); }
   else if (btn.id === 'walkaway') settle(null);
   else if (btn.id === 'offersNow') { S.late = []; S.replyFor = null; maybeFinishPitch(); render(); }
