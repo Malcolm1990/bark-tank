@@ -18,6 +18,7 @@ header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-conte
 h1,h2,.big{font-family:"Lilita One",Impact,sans-serif;font-weight:400;letter-spacing:.5px}
 .music{margin-left:auto;padding:6px 12px;border-radius:999px;border:2px solid #fff;background:transparent;color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .music[aria-pressed="false"]{opacity:.6}
+.music.voices{margin-left:0}
 h1{margin:0;font-size:clamp(34px,5vw,50px);line-height:1.05}
 .stats{display:flex;gap:20px;flex-wrap:wrap}
 .stat b{display:block;font-size:20px;font-weight:800}
@@ -225,6 +226,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--grass2);outline
 <header>
   <h1>Bark Tank</h1>
   <button id="music" class="music" aria-pressed="true" title="Theme music on or off">🔊 Music</button>
+  <button id="voices" class="music voices" aria-pressed="true" title="Investor voices on or off">🗣 Voices</button>
   <div class="stats" id="stats"></div>
 </header>
 <section id="stage"><div class="seats" id="seats"></div><div class="fence"></div></section>
@@ -1732,7 +1734,7 @@ const PANELS = {
 
 // The multiple-choice replies for the question you tapped, as a pop-up over the game.
 let shownPopup = null;
-// Each dog's speaking voice for the pop-ups: pitch and speed that suit the character.
+// Each dog's pitch and speed, so they sound different even when the device has only one voice.
 const VOICES = {
   cuban: { pitch: 0.6, rate: 0.95 },
   poodle: { pitch: 1.3, rate: 1 },
@@ -1748,17 +1750,95 @@ const sayable = (text) => text
   .replace(/\$([\d.]+)k/g, '$1 thousand dollars')
   .replace(/(\d+)%/g, '$1 percent');
 
-// Reads a pop-up's words aloud in that investor's voice, using the browser's built-in speech.
-function speak(id, text) {
+// Each investor also gets their own voice from the device, so you can tell who's talking without looking.
+// Device voices don't say whether they're male or female, so known voice names are used as a guide;
+// pitch and speed still set each dog apart on a device with only one voice.
+const FEMALE_INVESTORS = ['poodle', 'tori'];
+const FEMALE_VOICE_HINTS = /female|samantha|karen|moira|tessa|victoria|fiona|serena|allison|ava|susan|zira|kate|veena|nicky|joana|amelie|anna|hazel|libby|sonia/i;
+const MALE_VOICE_HINTS = /\bmale|daniel|alex|fred|rishi|aaron|arthur|tom|oliver|gordon|ralph|lee|david|mark|george|ryan|thomas|guy|bruce/i;
+let investorVoices = {};
+
+function assignVoices() {
   if (!('speechSynthesis' in window)) return;
-  speechSynthesis.cancel();
+  const english = speechSynthesis.getVoices().filter((voice) => /^en/i.test(voice.lang));
+  if (!english.length) return;
+  const female = english.filter((voice) => FEMALE_VOICE_HINTS.test(voice.name));
+  const male = english.filter((voice) => MALE_VOICE_HINTS.test(voice.name) && !FEMALE_VOICE_HINTS.test(voice.name));
+  const used = new Set();
+  // Prefer a voice nobody else has, from the right pool; fall back to any unused English voice.
+  const take = (pool) => {
+    const choice = pool.find((voice) => !used.has(voice.name)) ?? english.find((voice) => !used.has(voice.name)) ?? pool[0] ?? english[0];
+    used.add(choice.name);
+    return choice;
+  };
+  investorVoices = Object.fromEntries(INV.map((inv) => [inv.id, take(FEMALE_INVESTORS.includes(inv.id) ? female : male)]));
+}
+if ('speechSynthesis' in window) {
+  assignVoices();
+  speechSynthesis.addEventListener('voiceschanged', assignVoices);
+}
+
+const VOICES_KEY = 'barkTankVoices';
+let voicesOn = (() => {
+  try { return localStorage.getItem(VOICES_KEY) !== 'off'; } catch (err) { return true; }
+})();
+// Chat lines queue up behind each other; if too many pile up, drop the backlog so speech stays current.
+const MAX_SPEECH_BACKLOG = 3;
+let speechBacklog = 0;
+
+function utter(id, text) {
   const line = new SpeechSynthesisUtterance(sayable(text));
   Object.assign(line, VOICES[id] ?? {});
-  speechSynthesis.speak(line);
+  if (investorVoices[id]) line.voice = investorVoices[id];
+  line.onend = () => { speechBacklog = Math.max(0, speechBacklog - 1); };
+  return line;
+}
+
+// Reads a pop-up's words aloud in that investor's voice, cutting off anything else being said.
+function speak(id, text) {
+  if (!('speechSynthesis' in window) || !voicesOn) return;
+  speechSynthesis.cancel();
+  speechBacklog = 1;
+  speechSynthesis.speak(utter(id, text));
+}
+// Reads a chat bubble aloud after whatever is already being said.
+function speakQueued(id, text) {
+  if (!('speechSynthesis' in window) || !voicesOn) return;
+  if (speechBacklog >= MAX_SPEECH_BACKLOG) { speechSynthesis.cancel(); speechBacklog = 0; }
+  speechBacklog++;
+  speechSynthesis.speak(utter(id, text));
 }
 function stopSpeaking() {
   if ('speechSynthesis' in window) speechSynthesis.cancel();
+  speechBacklog = 0;
 }
+
+// Every new investor bubble is read out in that investor's voice as it appears.
+let voiceScan = null;
+function speakNewLines() {
+  // Start from where the chat is now, so reopening the game doesn't read out old lines.
+  if (voiceScan === null || voiceScan > S.lines.length) voiceScan = S.lines.length;
+  const fresh = S.lines.slice(voiceScan);
+  voiceScan = S.lines.length;
+  // A pop-up reads its own words, so don't talk over it with the chat.
+  if (S.replyFor != null || S.offerFor) return;
+  for (const ln of fresh) {
+    if (ln.talk && invById[ln.talk] && !ln.me && !ln.sys) speakQueued(ln.talk, ln.text);
+  }
+}
+
+function renderVoicesButton() {
+  const button = $('#voices');
+  button.setAttribute('aria-pressed', String(voicesOn));
+  button.textContent = voicesOn ? '🗣 Voices' : '🤐 Voices';
+}
+$('#voices').addEventListener('click', () => {
+  voicesOn = !voicesOn;
+  try { localStorage.setItem(VOICES_KEY, voicesOn ? 'on' : 'off'); } catch (err) { /* optional */ }
+  if (!voicesOn) stopSpeaking();
+  renderVoicesButton();
+});
+renderVoicesButton();
 
 // Answering a question within 2 seconds of it opening means you didn't read it, so the investor
 // pushes back and the answer isn't sent. Thank-yous to walk-outs aren't affected.
@@ -1836,6 +1916,7 @@ function render() {
   $('#panel').innerHTML = PANELS[S.phase]();
   renderPopup();
   explainNewTerms();
+  speakNewLines();
 }
 
 // Show-style captions: the first time a business term comes up in a season, a lower-third banner
