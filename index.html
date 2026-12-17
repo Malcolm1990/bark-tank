@@ -137,6 +137,9 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:8px 0 6px;color:var(-
 .hintbox p{margin:0;font-weight:800;color:var(--grass2)}
 .hintbox p.off{color:#b3322a}
 .hintbox button{justify-self:start;border-color:#d4a72c;background:#fff8dc}
+.stat-pop{animation:stat-pop .55s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes stat-pop{from{opacity:0;transform:scale(.5) translateY(12px)}}
+.stats-wait{color:var(--dim);font-style:italic;margin:12px 0 0}
 .verdict{font-weight:800;margin:10px 0 0;padding:10px 14px;border-radius:12px}
 .offerlist{display:grid;gap:6px;margin-top:6px}
 .offerlist div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:8px 12px;border-radius:12px;background:var(--tan)}
@@ -1309,6 +1312,8 @@ function settle(id, withRoyalty = false) {
   S.lines.push(msg);
   S.phase = 'result';
   S.offerFor = null;
+  // After a deal, the comparison waits until the player closes the celebration, so it lands as a reveal.
+  statsPending = Boolean(id);
   render();
   if (id) celebrateDeal(id, S.offers.find((off) => off.id === id)?.partner);
 }
@@ -1340,7 +1345,20 @@ function celebrateDeal(id, partnerId) {
   box.hidden = false;
   playNotes(DEAL_JINGLE, 'triangle', 0.18);
 }
-$('#celebrate').addEventListener('click', () => { $('#celebrate').hidden = true; });
+// Kept outside S on purpose: after a reload the celebration is gone, so the stats should just show.
+let statsPending = false;
+let statsPopNow = false;
+function closeCelebration() {
+  if ($('#celebrate').hidden) return;
+  $('#celebrate').hidden = true;
+  if (statsPending && S.phase === 'result') {
+    statsPending = false;
+    statsPopNow = true;
+    render();
+    statsPopNow = false;
+  }
+}
+$('#celebrate').addEventListener('click', closeCelebration);
 
 // A perfect pitch gets its own celebration, never seen otherwise: the whole tank does a wave together
 // under a shimmering gold banner, with falling stars and a longer fanfare.
@@ -1696,15 +1714,24 @@ const PANELS = {
     const body = res.deal
       ? `<p>You took ${fmt(res.amt)} from ${res.who} for ${res.eq}%. With their help the company grew to <strong>${fmt(res.outcome)}</strong> (it was worth about ${fmt(res.fair)} on its own).${res.royaltyCost ? ` The royalty paid ${fmt(res.royaltyCost)} back to them out of your share.` : ''}</p>`
       : `<p>No partner, no boost. The company ended up worth <strong>${fmt(res.outcome)}</strong>, all of it yours.</p>`;
+    const hold = statsPending;
+    let popOrder = 0;
+    const pop = () => (statsPopNow ? ` class="stat-pop" style="animation-delay:${(popOrder++) * 0.35}s"` : '');
+    const popClass = (cls) => (statsPopNow ? ` class="${cls} stat-pop" style="animation-delay:${(popOrder++) * 0.35}s"` : ` class="${cls}"`);
+    if (hold) {
+      return `<div class="card"><h2>Deal!</h2>${body}
+      <div class="facts"><div><span>Your deal</span><b>${fmt(res.stake)}</b></div></div>
+      <p class="stats-wait">Close the celebration to see how your deal stacks up.</p></div>`;
+    }
     return `<div class="card"><h2>${res.deal ? 'Deal!' : 'No deal'}</h2>${body}
       <div class="facts">
         <div><span>Your deal</span><b>${fmt(res.stake)}</b></div>
-        <div><span>Best deal offered</span><b>${fmt(res.best.stake)}</b><span>${res.best.label}</span></div>
-        <div><span>Best deal possible</span><b>${fmt(Math.max(res.possible.stake, res.best.stake))}</b><span>${res.possible.stake > res.best.stake ? res.possible.label : 'The best offer was as good as it gets'}</span></div>
+        <div${pop()}><span>Best deal offered</span><b>${fmt(res.best.stake)}</b><span>${res.best.label}</span></div>
+        <div${pop()}><span>Best deal possible</span><b>${fmt(Math.max(res.possible.stake, res.best.stake))}</b><span>${res.possible.stake > res.best.stake ? res.possible.label : 'The best offer was as good as it gets'}</span></div>
       </div>
-      <p class="verdict ${res.tookBest ? 'hit' : 'miss'}">${res.tookBest ? 'You took the best deal on the table!'
+      <p${popClass(`verdict ${res.tookBest ? 'hit' : 'miss'}`)}>${res.tookBest ? 'You took the best deal on the table!'
         : `Offered: you got ${pctOf(res.stake, res.best.stake)}% of the best offer, ${fmt(res.best.stake - res.stake)} off.`}</p>
-      <p class="verdict ${res.tookPossible ? 'hit' : 'miss'}">${res.tookPossible ? 'That was the best deal possible. A perfect pitch!'
+      <p${popClass(`verdict ${res.tookPossible ? 'hit' : 'miss'}`)}>${res.tookPossible ? 'That was the best deal possible. A perfect pitch!'
         : `Possible: you got ${pctOf(res.stake, Math.max(res.possible.stake, res.best.stake))}% of the best possible deal, ${fmt(Math.max(res.possible.stake, res.best.stake) - res.stake)} off.`}</p>
       <h3>Every offer, vs. the best possible</h3>
       <div class="offerlist">${[...res.options].sort((a, b) => b.stake - a.stake).map((opt) => {
@@ -2018,7 +2045,7 @@ window.addEventListener('scroll', hideDogCard, { passive: true });
 $('#popup').addEventListener('input', (evt) => {
   if (evt.target.id === 'ceq') $('#ceqL').textContent = `${evt.target.value}%`;
 });
-document.addEventListener('keydown', (evt) => { if (evt.key === 'Escape') { hideDogCard(); $('#celebrate').hidden = true; closePopup(); } });
+document.addEventListener('keydown', (evt) => { if (evt.key === 'Escape') { hideDogCard(); closeCelebration(); closePopup(); } });
 
 $('#panel').addEventListener('click', (evt) => {
   const btn = evt.target.closest('button');
