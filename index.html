@@ -359,6 +359,11 @@ const QS = [
     vision: () => 'With you behind it, this is a household name in a year.',
     story: () => 'You built something from nothing. That\'s my story too.',
     humble: () => 'Money\'s only half of it. I need someone who has done retail before.' } },
+  { id: 'channel', q: ['Are you direct to consumer, or are you in stores?', 'How do customers actually buy this?', 'Who\'s your customer: shoppers or stores?', 'Online, retail, or wholesale? Which is it?', 'Where can I buy one today?'], a: {
+    numbers: (p) => `We sell ${channelOf(p).short}. ${p.channel === 'dtc' ? `We keep the whole $${p.price}, and we own every customer's email.` : p.channel === 'retail' ? `We're in ${Math.round(p.sales / 40000) + 3} store locations and they reorder every month.` : `Our ${Math.round(p.sales / 60000) + 2} business accounts buy in bulk on repeat.`}`,
+    vision: (p) => p.channel === 'dtc' ? 'Online today, every big-box shelf tomorrow.' : p.channel === 'retail' ? 'Stores today, then our own online shop where we keep all the margin.' : 'Wholesale today, then our own brand straight to shoppers.',
+    story: (p) => p.channel === 'dtc' ? 'Direct. I read every review myself and answer every customer.' : p.channel === 'retail' ? 'In stores. I walked into my first one with a box under my arm and talked my way in.' : 'Wholesale. A local business owner took a chance on us, and word spread from there.',
+    humble: (p) => `Mostly ${channelOf(p).short}. Choosing the right channel to grow is one reason I need a partner.` } },
   { q: ['How did you come up with this?', 'Where did this idea come from?', 'What made you start this company?', 'Tell me the origin story.', 'Why you? Why this?'], a: {
     numbers: () => 'I surveyed 600 people about the problem before building anything.',
     vision: () => 'I spotted a hole in a billion-dollar market and jumped in.',
@@ -459,6 +464,19 @@ const SPRITES = {
 let S;
 const fresh = () => ({ v: STATE_VERSION, round: 1, worth: 0, par: 0, raised: 0, deals: 0, phase: 'ask', product: null, ask: { amt: 150000, eq: 15 }, interest: {}, qi: 0, qs: [], offers: [], lines: [], result: null, counterFor: null });
 
+// How each business reaches its customers. Mail-in repair services can only sell direct.
+const CHANNELS = {
+  dtc: { label: 'Direct to consumer', short: 'direct to consumer, through our own website' },
+  retail: { label: 'In stores', short: 'in retail stores' },
+  wholesale: { label: 'Wholesale', short: 'wholesale, to other businesses that resell it' },
+};
+const DIRECT_ONLY = ['Toy Hospital', 'Mend Mail'];
+// Tori loves a product she can put on shelves, Bark Cuban loves owning the customer online,
+// and Mr. WonderFur loves bulk orders that pay on repeat.
+const CHANNEL_FANS = { tori: 'retail', cuban: 'dtc', shepherd: 'wholesale' };
+// Saves from before channels existed have none, so they read as direct to consumer.
+const channelOf = (prod) => CHANNELS[prod.channel] ?? CHANNELS.dtc;
+
 function newProduct() {
   const [name, blurb, patent, story, origin] = pick(PRODUCTS);
   const sales = Math.round(rand(40, 1200)) * 1000;
@@ -468,7 +486,8 @@ function newProduct() {
   const years = Math.ceil(rand(0.01, 4));
   // Hidden "true" valuation the investors reason about; never shown before the deal.
   const fair = Math.round(sales * (1.5 + margin / 22 + patent * 0.9 + rand(-0.4, 0.6)) / 1000) * 1000;
-  return { name, blurb, patent: !!patent, story: !!story, origin, sales, price, margin, cost, years, fair };
+  const channel = DIRECT_ONLY.includes(name) ? 'dtc' : pick(Object.keys(CHANNELS));
+  return { name, blurb, patent: !!patent, story: !!story, origin, sales, price, margin, cost, years, fair, channel };
 }
 
 function startRound() {
@@ -616,6 +635,8 @@ function answer(qid, tag) {
   for (const inv of INV) {
     let delta = (inv.w[tag] * (inv.id === oq.asker ? 1 : 0.4) + rand(-3, 3)) * founderWeight(inv);
     if (inv.id === 'shepherd' && tag === 'numbers' && prod.margin < 30) delta -= 12;
+    // How you sell matters to some investors whatever the answer style: each has a channel they know best.
+    if (QS[cur.i].id === 'channel' && CHANNEL_FANS[inv.id] === prod.channel) delta += 6;
     if (inv.id === 'cuban' && tag === 'numbers' && prod.sales > 500000) delta += 6;
     if (!isIn(inv.id)) { winBack(inv, delta); continue; }
     S.interest[inv.id] = clamp(Math.round(S.interest[inv.id] + delta), 0, 100);
@@ -1607,6 +1628,7 @@ function productCard(prod) {
       <div><span>Margin</span><b>${prod.margin}%</b></div>
       <div><span>Price / cost</span><b>$${prod.price} / $${prod.cost}</b></div>
       <div><span>Patent</span><b>${prod.patent ? 'Yes' : 'No'}</b></div>
+      <div><span>Sells</span><b>${channelOf(prod).label}</b></div>
     </div></div>`;
 }
 
