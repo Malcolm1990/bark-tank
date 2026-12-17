@@ -359,6 +359,16 @@ const QS = [
     vision: () => 'With you behind it, this is a household name in a year.',
     story: () => 'You built something from nothing. That\'s my story too.',
     humble: () => 'Money\'s only half of it. I need someone who has done retail before.' } },
+  { id: 'aov', q: ['What\'s your average order size?', 'How much does a typical customer spend per order?', 'When someone buys, how big is the order?', 'Average order value. What is it?', 'Do people buy one, or stock up?'], a: {
+    numbers: (p) => { const o = orderOf(p); return `Our average order is $${o.value.toLocaleString()}, about ${o.units} unit${o.units === 1 ? '' : 's'}${p.channel === 'retail' ? ' per store reorder' : p.channel === 'wholesale' ? ' per business account' : ' per customer'}.`; },
+    vision: (p) => p.channel === 'dtc' ? 'Small today, but bundles and subscriptions will double it.' : 'Orders keep getting bigger as buyers see it sell through.',
+    story: (p) => p.channel === 'dtc' ? 'People try one, love it, and come back to buy for their friends.' : 'Our first order was one case. Now they buy by the pallet.',
+    humble: (p) => `About $${orderOf(p).value.toLocaleString()} an order. Raising that is something I'd love your help with.` } },
+  { id: 'ytd', q: ['What are your sales year to date?', 'How much have you sold so far this year?', 'Year to date. What\'s the number?', 'Forget lifetime sales. What about this year?', 'Are you up or down on last year?'], a: {
+    numbers: (p) => { const y = ytdOf(p); return `${fmt(y.ytd)} year to date, through ${MONTH_NAMES[y.months - 1]}. ${y.growth === null ? 'This is our first year, so it\'s all new.' : `That's ${y.growth >= 0 ? 'up' : 'down'} ${Math.abs(y.growth)}% on the same point last year.`}`; },
+    vision: (p) => ytdOf(p).growth !== null && ytdOf(p).growth < 0 ? 'A slow year, but our best months are ahead of us.' : 'This year is the warm-up. Next year is the breakout.',
+    story: (p) => `${fmt(ytdOf(p).ytd)} so far this year, and every order still makes my day.`,
+    humble: (p) => ytdOf(p).growth !== null && ytdOf(p).growth < 0 ? `${fmt(ytdOf(p).ytd)}, and honestly we're behind last year. I know why, and I'll show you.` : `${fmt(ytdOf(p).ytd)} so far. Good, but I know it can be better.` } },
   { id: 'channel', q: ['Are you direct to consumer, or are you in stores?', 'How do customers actually buy this?', 'Who\'s your customer: shoppers or stores?', 'Online, retail, or wholesale? Which is it?', 'Where can I buy one today?'], a: {
     numbers: (p) => `We sell ${channelOf(p).short}. ${p.channel === 'dtc' ? `We keep the whole $${p.price}, and we own every customer's email.` : p.channel === 'retail' ? `We're in ${Math.round(p.sales / 40000) + 3} store locations and they reorder every month.` : `Our ${Math.round(p.sales / 60000) + 2} business accounts buy in bulk on repeat.`}`,
     vision: (p) => p.channel === 'dtc' ? 'Online today, every big-box shelf tomorrow.' : p.channel === 'retail' ? 'Stores today, then our own online shop where we keep all the margin.' : 'Wholesale today, then our own brand straight to shoppers.',
@@ -476,6 +486,11 @@ const DIRECT_ONLY = ['Toy Hospital', 'Mend Mail'];
 const CHANNEL_FANS = { tori: 'retail', cuban: 'dtc', shepherd: 'wholesale' };
 // Saves from before channels existed have none, so they read as direct to consumer.
 const channelOf = (prod) => CHANNELS[prod.channel] ?? CHANNELS.dtc;
+// Saves from before order size existed have none, so they read as one unit per order.
+const orderOf = (prod) => { const units = prod.orderUnits ?? 1; return { units, value: Math.round(units * prod.price) }; };
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// Saves from before year-to-date existed have no figure, so they count everything as this year.
+const ytdOf = (prod) => ({ ytd: prod.ytd ?? prod.sales, months: prod.ytdMonths ?? 12, growth: prod.ytdGrowth ?? null });
 
 function newProduct() {
   const [name, blurb, patent, story, origin] = pick(PRODUCTS);
@@ -487,7 +502,15 @@ function newProduct() {
   // Hidden "true" valuation the investors reason about; never shown before the deal.
   const fair = Math.round(sales * (1.5 + margin / 22 + patent * 0.9 + rand(-0.4, 0.6)) / 1000) * 1000;
   const channel = DIRECT_ONLY.includes(name) ? 'dtc' : pick(Object.keys(CHANNELS));
-  return { name, blurb, patent: !!patent, story: !!story, origin, sales, price, margin, cost, years, fair, channel };
+  // Year to date runs through the player's real calendar month, so "this year" means what they expect.
+  const ytdMonths = Math.max(1, new Date().getMonth() + 1);
+  // A first-year company has nothing to compare against; older ones are up or down on last year.
+  const ytdGrowth = years === 1 ? null : Math.round(rand(-25, 80));
+  const ytd = years === 1 ? sales
+    : Math.min(sales, Math.round((sales / years) * (ytdMonths / 12) * (1 + ytdGrowth / 100) / 1000) * 1000);
+  // Who buys sets the order size: a shopper takes one or two, a store stocks a case, a business buys in bulk.
+  const orderUnits = channel === 'dtc' ? Math.round(rand(1, 3) * 10) / 10 : channel === 'retail' ? Math.round(rand(24, 120)) : Math.round(rand(60, 400));
+  return { name, blurb, patent: !!patent, story: !!story, origin, sales, price, margin, cost, years, fair, channel, ytd, ytdMonths, ytdGrowth, orderUnits };
 }
 
 function startRound() {
@@ -637,16 +660,57 @@ function answer(qid, tag) {
     if (inv.id === 'shepherd' && tag === 'numbers' && prod.margin < 30) delta -= 12;
     // How you sell matters to some investors whatever the answer style: each has a channel they know best.
     if (QS[cur.i].id === 'channel' && CHANNEL_FANS[inv.id] === prod.channel) delta += 6;
+    // Strong growth this year impresses the whole tank; a shrinking year worries them, the asker most.
+    const growth = ytdOf(prod).growth;
+    if (QS[cur.i].id === 'ytd' && growth !== null) {
+      if (growth >= 40) delta += 5;
+      else if (growth < 0) delta -= inv.id === oq.asker ? 8 : 4;
+    }
     if (inv.id === 'cuban' && tag === 'numbers' && prod.sales > 500000) delta += 6;
     if (!isIn(inv.id)) { winBack(inv, delta); continue; }
     S.interest[inv.id] = clamp(Math.round(S.interest[inv.id] + delta), 0, 100);
     if (inv.id === oq.asker) {
       if (delta < 0) S.perfect = false;
       S.lines.push({ who: inv.name, text: pick(delta >= 0 ? inv.up : inv.down), talk: inv.id });
+      if (delta < 0 && Math.random() < EXPLAIN_CHANCE) {
+        S.lines.push({ who: inv.name, text: whyNot(inv, tag, QS[cur.i].id, prod), talk: inv.id, why: true });
+      }
       S.mood[inv.id] = (S.mood[inv.id] ?? 0) + (delta >= 0 ? 1 : -1);
     }
   }
   afterResponse();
+}
+
+// Sometimes an investor who didn't like an answer says why, so the player can learn what each one wants.
+const EXPLAIN_CHANCE = 0.5;
+// Each investor's own reasons for the answer styles they like least.
+const WHY_NOT_STYLE = {
+  cuban: { vision: 'I invest in what\'s happening, not what might. Big dreams with no data scare me.',
+    story: 'A nice story doesn\'t tell me whether this makes money.' },
+  poodle: { numbers: 'I bet on people, not spreadsheets. I wanted to hear who you are.',
+    vision: 'Everybody says they\'ll be huge. I wanted to know why you\'ll outwork everyone.' },
+  shepherd: { story: 'Feelings don\'t pay dividends. I needed a number.',
+    humble: 'Don\'t apologize to me. Uncertainty costs money, and it\'s my money.' },
+  dobie: { humble: 'I need to see you believe in this before I do.' },
+  tori: { vision: 'Show me it sells today. Someday doesn\'t go on a shelf.' },
+  robark: { story: 'I back tech that scales. A story doesn\'t show me the engine.' },
+};
+const WHY_NOT_GENERIC = {
+  numbers: 'Numbers alone don\'t tell me why you\'ll win.',
+  vision: 'That\'s a dream, not a plan. Show me how you get there.',
+  story: 'I liked the story, but it didn\'t answer my question.',
+  humble: 'Honesty is good, but I needed to hear a plan.',
+};
+function whyNot(inv, tag, questionId, prod) {
+  // A hard fact beats a style complaint: if the numbers themselves put them off, they say so.
+  if (inv.id === 'shepherd' && tag === 'numbers' && prod.margin < 30) {
+    return `Here's why: a ${prod.margin}% margin leaves no room for mistakes, or for my return.`;
+  }
+  const growth = ytdOf(prod).growth;
+  if (questionId === 'ytd' && growth !== null && growth < 0) {
+    return `Here's why: you're down ${Math.abs(growth)}% on last year. I don't invest in a shrinking business.`;
+  }
+  return `Here's why: ${WHY_NOT_STYLE[inv.id]?.[tag] ?? WHY_NOT_GENERIC[tag]}`;
 }
 
 // A late answer lands in front of the whole tank, so every investor weighs it as if it were their own
@@ -1625,10 +1689,12 @@ function productCard(prod) {
   return `<div class="card"><h2>${prod.name}</h2><div>${prod.blurb}</div>
     <div class="facts">
       <div><span>Sales to date</span><b>${fmt(prod.sales)}</b></div>
+      <div><span>Year to date</span><b>${fmt(ytdOf(prod).ytd)}</b>${ytdOf(prod).growth === null ? '<span>First year</span>' : `<span>${ytdOf(prod).growth >= 0 ? '▲' : '▼'} ${Math.abs(ytdOf(prod).growth)}% vs. last year</span>`}</div>
       <div><span>Margin</span><b>${prod.margin}%</b></div>
       <div><span>Price / cost</span><b>$${prod.price} / $${prod.cost}</b></div>
       <div><span>Patent</span><b>${prod.patent ? 'Yes' : 'No'}</b></div>
       <div><span>Sells</span><b>${channelOf(prod).label}</b></div>
+      <div><span>Avg. order</span><b>$${orderOf(prod).value.toLocaleString()}</b><span>${orderOf(prod).units} unit${orderOf(prod).units === 1 ? '' : 's'}</span></div>
     </div></div>`;
 }
 
