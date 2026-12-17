@@ -359,6 +359,11 @@ const QS = [
     vision: () => 'With you behind it, this is a household name in a year.',
     story: () => 'You built something from nothing. That\'s my story too.',
     humble: () => 'Money\'s only half of it. I need someone who has done retail before.' } },
+  { id: 'cac', q: ['What\'s your customer acquisition cost?', 'How much does it cost you to get a new customer?', 'What do you spend to win one customer?', 'CAC. What is it, and how fast do you earn it back?', 'Are you buying your customers at a loss?'], a: {
+    numbers: (p) => { const c = cacOf(p); return `It costs us $${c.cost.toLocaleString()} to win a ${c.who}. Each order makes $${c.profitPerOrder.toLocaleString()} profit, so ${c.paybackOrders <= 1 ? 'we\'re in profit on the very first order' : `we earn it back by order ${c.paybackOrders}`}.`; },
+    vision: () => 'Once the brand is known, customers come to us and that cost drops to almost nothing.',
+    story: (p) => p.channel === 'dtc' ? 'Most of our customers come from word of mouth. People show it to their friends.' : 'I win every account in person. Once they meet me, they stay.',
+    humble: (p) => `About $${cacOf(p).cost.toLocaleString()} a ${cacOf(p).who}. I know that has to come down, and I could use your help.` } },
   { id: 'aov', q: ['What\'s your average order size?', 'How much does a typical customer spend per order?', 'When someone buys, how big is the order?', 'Average order value. What is it?', 'Do people buy one, or stock up?'], a: {
     numbers: (p) => { const o = orderOf(p); return `Our average order is $${o.value.toLocaleString()}, about ${o.units} unit${o.units === 1 ? '' : 's'}${p.channel === 'retail' ? ' per store reorder' : p.channel === 'wholesale' ? ' per business account' : ' per customer'}.`; },
     vision: (p) => p.channel === 'dtc' ? 'Small today, but bundles and subscriptions will double it.' : 'Orders keep getting bigger as buyers see it sell through.',
@@ -488,6 +493,17 @@ const CHANNEL_FANS = { tori: 'retail', cuban: 'dtc', shepherd: 'wholesale' };
 const channelOf = (prod) => CHANNELS[prod.channel] ?? CHANNELS.dtc;
 // Saves from before order size existed have none, so they read as one unit per order.
 const orderOf = (prod) => { const units = prod.orderUnits ?? 1; return { units, value: Math.round(units * prod.price) }; };
+// Customer acquisition cost, and how many orders' profit it takes to earn it back.
+// Saves from before it existed get a middling cost that pays back in about two orders.
+const CUSTOMER_LABEL = { dtc: 'customer', retail: 'store', wholesale: 'business account' };
+function cacOf(prod) {
+  const profitPerOrder = Math.max(1, Math.round(orderOf(prod).value * prod.margin / 100));
+  const cost = prod.acquireCost ?? profitPerOrder * 2;
+  return { cost, profitPerOrder, paybackOrders: Math.ceil(cost / profitPerOrder), who: CUSTOMER_LABEL[prod.channel] ?? 'customer' };
+}
+// Paying back on the first order is great; needing many orders first is a red flag.
+const CAC_GREAT = 1;
+const CAC_BAD = 4;
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 // Saves from before year-to-date existed have no figure, so they count everything as this year.
 const ytdOf = (prod) => ({ ytd: prod.ytd ?? prod.sales, months: prod.ytdMonths ?? 12, growth: prod.ytdGrowth ?? null });
@@ -510,7 +526,9 @@ function newProduct() {
     : Math.min(sales, Math.round((sales / years) * (ytdMonths / 12) * (1 + ytdGrowth / 100) / 1000) * 1000);
   // Who buys sets the order size: a shopper takes one or two, a store stocks a case, a business buys in bulk.
   const orderUnits = channel === 'dtc' ? Math.round(rand(1, 3) * 10) / 10 : channel === 'retail' ? Math.round(rand(24, 120)) : Math.round(rand(60, 400));
-  return { name, blurb, patent: !!patent, story: !!story, origin, sales, price, margin, cost, years, fair, channel, ytd, ytdMonths, ytdGrowth, orderUnits };
+  // Winning a customer costs ads for shoppers, samples and trade shows for stores, sales trips for businesses.
+  const acquireCost = channel === 'dtc' ? Math.round(rand(8, 70)) : channel === 'retail' ? Math.round(rand(3, 30)) * 100 : Math.round(rand(5, 50)) * 100;
+  return { name, blurb, patent: !!patent, story: !!story, origin, sales, price, margin, cost, years, fair, channel, ytd, ytdMonths, ytdGrowth, orderUnits, acquireCost };
 }
 
 function startRound() {
@@ -666,6 +684,12 @@ function answer(qid, tag) {
       if (growth >= 40) delta += 5;
       else if (growth < 0) delta -= inv.id === oq.asker ? 8 : 4;
     }
+    // Earning back a customer on the first order impresses everyone; a long payback is a red flag, most for the asker.
+    if (QS[cur.i].id === 'cac') {
+      const payback = cacOf(prod).paybackOrders;
+      if (payback <= CAC_GREAT) delta += 5;
+      else if (payback > CAC_BAD) delta -= inv.id === oq.asker ? 8 : 4;
+    }
     if (inv.id === 'cuban' && tag === 'numbers' && prod.sales > 500000) delta += 6;
     if (!isIn(inv.id)) { winBack(inv, delta); continue; }
     S.interest[inv.id] = clamp(Math.round(S.interest[inv.id] + delta), 0, 100);
@@ -709,6 +733,10 @@ function whyNot(inv, tag, questionId, prod) {
   const growth = ytdOf(prod).growth;
   if (questionId === 'ytd' && growth !== null && growth < 0) {
     return `Here's why: you're down ${Math.abs(growth)}% on last year. I don't invest in a shrinking business.`;
+  }
+  const cac = cacOf(prod);
+  if (questionId === 'cac' && cac.paybackOrders > CAC_BAD) {
+    return `Here's why: it takes ${cac.paybackOrders} orders just to earn back what you paid for each ${cac.who}.`;
   }
   return `Here's why: ${WHY_NOT_STYLE[inv.id]?.[tag] ?? WHY_NOT_GENERIC[tag]}`;
 }
@@ -1694,6 +1722,7 @@ function productCard(prod) {
       <div><span>Price / cost</span><b>$${prod.price} / $${prod.cost}</b></div>
       <div><span>Patent</span><b>${prod.patent ? 'Yes' : 'No'}</b></div>
       <div><span>Sells</span><b>${channelOf(prod).label}</b></div>
+      <div><span>Cost per ${cacOf(prod).who}</span><b>$${cacOf(prod).cost.toLocaleString()}</b><span>${cacOf(prod).paybackOrders <= 1 ? 'Paid back on order 1' : `Paid back by order ${cacOf(prod).paybackOrders}`}</span></div>
       <div><span>Avg. order</span><b>$${orderOf(prod).value.toLocaleString()}</b><span>${orderOf(prod).units} unit${orderOf(prod).units === 1 ? '' : 's'}</span></div>
     </div></div>`;
 }
